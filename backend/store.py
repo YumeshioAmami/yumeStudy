@@ -1,0 +1,145 @@
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from uuid import uuid4
+
+from fastapi import HTTPException
+from sqlalchemy import JSON, Column, ForeignKey, MetaData, Table, create_engine, event, select
+from sqlalchemy import Boolean, Float, String, Text
+
+metadata = MetaData()
+
+
+def key(name="id"):
+    return Column(name, String, primary_key=True)
+
+
+def ref(name, target, nullable=False):
+    return Column(name, String, ForeignKey(target), nullable=nullable)
+
+
+def field(name, kind=String, nullable=False):
+    return Column(name, kind, nullable=nullable)
+
+
+partners = Table(
+    "partners", metadata, key(), field("name"), field("personality", Text),
+    field("tone"), field("speaking_style", Text),
+)
+topics = Table(
+    "topics", metadata, key(), ref("partner_id", "partners.id"), field("title"),
+    field("active_route_id", nullable=True), field("last_studied_node_id", nullable=True),
+)
+conversations = Table(
+    "conversations", metadata, key(), ref("topic_id", "topics.id"), field("title"),
+)
+messages = Table(
+    "messages", metadata, key(), ref("conversation_id", "conversations.id"),
+    field("role"), field("content", Text), field("created_at"),
+)
+graphs = Table(
+    "graphs", metadata, Column("topic_id", String, ForeignKey("topics.id"), primary_key=True),
+)
+nodes = Table(
+    "graph_nodes", metadata, key(), ref("topic_id", "graphs.topic_id"), field("title"),
+    field("items", JSON),
+)
+edges = Table(
+    "graph_edges", metadata, key(), ref("topic_id", "graphs.topic_id"),
+    ref("source_node_id", "graph_nodes.id"), ref("target_node_id", "graph_nodes.id"),
+)
+routes = Table(
+    "learning_routes", metadata, key(), ref("topic_id", "topics.id"), field("title"),
+    field("color"), field("node_ids", JSON),
+)
+notes = Table(
+    "notes", metadata, key(), ref("topic_id", "topics.id"),
+    ref("node_id", "graph_nodes.id", nullable=True), field("title"), field("body_md", Text),
+    field("is_favorite", Boolean),
+)
+files = Table(
+    "files", metadata, key(), ref("topic_id", "topics.id"),
+    ref("conversation_id", "conversations.id", nullable=True),
+    ref("message_id", "messages.id", nullable=True),
+    field("name"), field("mime_type"), field("storage_path"),
+)
+memories = Table(
+    "memories", metadata, key(), ref("partner_id", "partners.id"),
+    field("kind"), field("layer"), field("content", Text), field("context", Text, True),
+    field("importance", Float), field("confidence", Float), field("occurred_at", nullable=True),
+    field("source_message_ids", JSON), field("last_recalled_at", nullable=True),
+    field("expires_at", nullable=True), field("source_peer_id", nullable=True),
+    field("source_summary_id", nullable=True),
+)
+summary_links = Table(
+    "summary_links", metadata, key("peer_id"), key("remote_friend_id"),
+    ref("partner_id", "partners.id"),
+)
+sync_addresses = Table(
+    "sync_addresses", metadata, key(), field("host"), field("port"),
+)
+received_summaries = Table(
+    "received_summaries", metadata, key("peer_id"), key("summary_id"), field("summary", JSON),
+)
+
+
+def new_id():
+    return str(uuid4())
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
+
+
+class Store:
+    def __init__(self, root: Path):
+        self.root = root
+        self.files = root / "files"
+        self.files.mkdir(parents=True, exist_ok=True)
+        self.engine = create_engine(f"sqlite:///{(root / 'study.db').as_posix()}")
+        event.listen(self.engine, "connect", self.configure)
+        metadata.create_all(self.engine)
+
+    @staticmethod
+    def configure(connection, _):
+        connection.execute("PRAGMA foreign_keys = ON")
+
+    @contextmanager
+    def transaction(self):
+        with self.engine.begin() as connection:
+            yield connection
+
+
+def rows(connection, table, *where, order=None):
+    statement = select(table).where(*where)
+    if order is not None:
+        statement = statement.order_by(*order)
+    return [dict(row) for row in connection.execute(statement).mappings()]
+
+
+def get(connection, table, identifier, *where):
+    row = connection.execute(select(table).where(table.c.id == identifier, *where)).mappings().first()
+    if row is None:
+        raise HTTPException(404, "找不到这条记录")
+    return dict(row)
+
+
+def add(connection, table, **values):
+    record = {"id": new_id(), **values}
+    connection.execute(table.insert().values(**record))
+    return record
+
+
+def change(connection, table, identifier, **values):
+    if values:
+        connection.execute(table.update().where(table.c.id == identifier).values(**values))
+    return get(connection, table, identifier)
+
+
+def file_info(file):
+    return {name: file[name] for name in ("id", "name", "mime_type")}
+
+
+def with_attachments(connection, message):
+    attachments = rows(connection, files, files.c.message_id == message["id"])
+    return {**message, "attachments": [file_info(file) for file in attachments]}

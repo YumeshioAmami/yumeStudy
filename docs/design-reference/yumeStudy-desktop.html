@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>yumeStudy desktop design reference</title>
+  <style>
+    html { color-scheme: light dark; }
+    body { max-width: 1064px; margin: 20px auto; padding: 0 12px; }
+  </style>
+</head>
+<body>
+<div id="study-color-directions">
+  <section class="study-window" data-theme="paper" aria-label="yumeStudy 物理学习界面">
+    <header class="study-top">
+      <strong>yumeStudy</strong>
+      <span class="study-current">高中物理 / 平抛运动</span>
+      <div class="study-appearance">
+        <button class="study-dots" type="button" aria-label="主题设置" aria-expanded="false" aria-controls="study-theme-options">
+          <i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i>
+        </button>
+        <div id="study-theme-options" class="study-popover" hidden>
+          <div class="study-option-label" id="study-color-label">主题颜色</div>
+          <div class="study-palettes" role="group" aria-labelledby="study-color-label">
+            <button type="button" data-palette="paper" aria-pressed="true"><i aria-hidden="true"></i>纸白</button>
+            <button type="button" data-palette="sage" aria-pressed="false"><i aria-hidden="true"></i>苔绿</button>
+            <button type="button" data-palette="slate" aria-pressed="false"><i aria-hidden="true"></i>石板蓝</button>
+            <button type="button" data-palette="tea" aria-pressed="false"><i aria-hidden="true"></i>茶褐</button>
+            <button type="button" data-palette="sakura" aria-pressed="false"><i aria-hidden="true"></i>樱粉</button>
+          </div>
+          <div class="study-modes" role="group" aria-label="明暗模式">
+            <button type="button" data-mode="light" aria-pressed="false">浅色</button>
+            <button type="button" data-mode="dark" aria-pressed="false">深色</button>
+          </div>
+        </div>
+      </div>
+    </header>
+    <div class="study-layout">
+      <aside class="study-sidebar" aria-label="学习主题">
+        <div class="study-category">高中物理</div>
+        <div class="study-item">牛顿运动定律</div>
+        <div class="study-item study-selected">平抛运动</div>
+        <div class="study-item">机械能守恒</div>
+      </aside>
+      <section class="study-work">
+        <div class="study-tabs" aria-label="当前视图">
+          <strong>对话</strong><span>图谱</span><span>笔记</span><span>资料</span>
+        </div>
+        <div class="study-lesson">
+          <p class="study-question">为什么平抛物体和自由落体能同时落地？</p>
+          <article>
+            <h2>先看竖直方向</h2>
+            <p>从同一高度同时释放两个小球，一个给水平初速度，另一个直接松手。忽略空气阻力，它们的竖直初速度都是零，都以重力加速度下落。</p>
+            <figure class="study-figure">
+              <figcaption class="study-controls">
+                <span>平抛与自由落体</span>
+                <button class="study-play" type="button">播放</button>
+              </figcaption>
+              <canvas role="img" aria-label="两个小球在同一时刻始终位于同一高度，一个水平前进，另一个垂直下落。"></canvas>
+              <div class="study-legend"><span>● 平抛</span><span>○ 自由落体</span></div>
+            </figure>
+            <p>看虚线标出的高度。水平方向跑了多远，竖直方向依然下降了同样的距离，所以两个球同时落地。</p>
+          </article>
+        </div>
+      </section>
+    </div>
+  </section>
+</div>
+<style>
+  #study-color-directions {
+    font: 14px/1.5 "Inter", "Microsoft YaHei UI", sans-serif;
+  }
+  #study-color-directions .study-appearance { position: relative; margin-left: auto; flex: none; }
+  #study-color-directions .study-dots {
+    display: flex; align-items: center; justify-content: center; gap: 4px;
+    min-width: 36px; min-height: 30px; border: 0; border-radius: 5px;
+    background: transparent; color: var(--study-accent);
+  }
+  #study-color-directions .study-dots:hover,
+  #study-color-directions .study-dots[aria-expanded="true"] { background: var(--study-pick); }
+  #study-color-directions .study-dots i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+  #study-color-directions .study-dots i:nth-child(2) { background: light-dark(#587760,#a7cbb0); }
+  #study-color-directions .study-dots i:nth-child(3) { background: var(--study-muted); }
+  #study-color-directions .study-popover {
+    position: absolute; z-index: 2; right: 0; top: calc(100% + 6px);
+    box-sizing: border-box; width: 252px; max-width: calc(100vw - 40px);
+    padding: 12px; background: var(--study-page); color: var(--study-ink);
+    border: 1px solid var(--study-line); border-radius: 8px;
+    box-shadow: 0 6px 18px light-dark(#262d351c,#0005);
+  }
+  #study-color-directions .study-option-label { margin-bottom: 6px; color: var(--study-muted); font-size: 12px; }
+  #study-color-directions .study-palettes { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; }
+  #study-color-directions .study-modes { display: flex; gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--study-line); }
+  #study-color-directions .study-popover button {
+    padding: 5px 8px; border: 1px solid transparent; border-radius: 4px;
+    text-align: left; background: transparent; color: var(--study-ink); font: inherit;
+  }
+  #study-color-directions .study-popover button:hover { background: var(--study-figure); }
+  #study-color-directions .study-popover button[aria-pressed="true"] { background: var(--study-pick); color: var(--study-accent); }
+  #study-color-directions .study-palettes i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; }
+  #study-color-directions [data-palette="paper"] i { background: #355877; }
+  #study-color-directions [data-palette="sage"] i { background: #41644e; }
+  #study-color-directions [data-palette="slate"] i { background: #526785; }
+  #study-color-directions [data-palette="tea"] i { background: #806040; }
+  #study-color-directions [data-palette="sakura"] i { background: #965567; }
+  #study-color-directions .study-window {
+    --study-page: light-dark(#faf8f3,#202121);
+    --study-nav: light-dark(#f0ede5,#252827);
+    --study-figure: light-dark(#f4f1e9,#292b2a);
+    --study-line: light-dark(#e1dbcf,#404443);
+    --study-pick: light-dark(#e3e9ee,#2e4050);
+    --study-ink: light-dark(#272b2f,#e7e7e2);
+    --study-muted: light-dark(#626761,#afb7b0);
+    --study-accent: light-dark(#355877,#9fc2e0);
+    border: 1px solid var(--study-line);
+    border-radius: 9px;
+    overflow: hidden;
+    background: var(--study-page);
+    color: var(--study-ink);
+  }
+  #study-color-directions [data-theme="sage"] {
+    --study-page: light-dark(#f7f8f4,#1e231f);
+    --study-nav: light-dark(#e9eee7,#252c27);
+    --study-figure: light-dark(#edf2ea,#272e29);
+    --study-line: light-dark(#d9e2d7,#404c43);
+    --study-pick: light-dark(#dce9de,#34483b);
+    --study-ink: light-dark(#262e28,#e1eae3);
+    --study-muted: light-dark(#526354,#aebeb1);
+    --study-accent: light-dark(#41644e,#a7cbb0);
+  }
+  #study-color-directions [data-theme="slate"] {
+    --study-page: light-dark(#f8fafd,#1f2229);
+    --study-nav: light-dark(#edf0f5,#252a32);
+    --study-figure: light-dark(#eef2f8,#292f39);
+    --study-line: light-dark(#dce2eb,#414a58);
+    --study-pick: light-dark(#e0e7f2,#354258);
+    --study-ink: light-dark(#252b35,#e2e8f1);
+    --study-muted: light-dark(#596579,#aebaca);
+    --study-accent: light-dark(#526785,#aec1df);
+  }
+  #study-color-directions [data-theme="tea"] {
+    --study-page: light-dark(#fbf7ef,#25211d);
+    --study-nav: light-dark(#f1e9dc,#2d2721);
+    --study-figure: light-dark(#f3ebdf,#312a23);
+    --study-line: light-dark(#e1d4c1,#463a30);
+    --study-pick: light-dark(#efe1ce,#46372a);
+    --study-ink: light-dark(#302820,#eee6dc);
+    --study-muted: light-dark(#685747,#c0ad9a);
+    --study-accent: light-dark(#806040,#d9ba98);
+  }
+  #study-color-directions [data-theme="sakura"] {
+    --study-page: light-dark(#fcf8f8,#262025);
+    --study-nav: light-dark(#f5ebee,#2e252c);
+    --study-figure: light-dark(#f7eff1,#342a32);
+    --study-line: light-dark(#e9dce0,#493942);
+    --study-pick: light-dark(#f1e2e9,#47323f);
+    --study-ink: light-dark(#30262d,#efe4ea);
+    --study-muted: light-dark(#6b5661,#c2acb9);
+    --study-accent: light-dark(#965567,#e1a9bd);
+  }
+  #study-color-directions .study-top {
+    display: flex; align-items: center; gap: 18px; padding: 10px 14px;
+    border-bottom: 1px solid var(--study-line);
+  }
+  #study-color-directions .study-current { color: var(--study-muted); font-size: 12px; }
+  #study-color-directions .study-layout { display: grid; grid-template-columns: 152px minmax(0, 1fr); }
+  #study-color-directions .study-sidebar { padding: 14px 9px; background: var(--study-nav); border-right: 1px solid var(--study-line); }
+  #study-color-directions .study-category, #study-color-directions .study-item { padding: 6px 8px; }
+  #study-color-directions .study-category { font-weight: 600; }
+  #study-color-directions .study-item { font-size: 13px; color: var(--study-muted); }
+  #study-color-directions .study-selected { background: var(--study-pick); color: var(--study-accent); border-radius: 4px; }
+  #study-color-directions .study-tabs {
+    display: flex; align-items: stretch; gap: 20px; padding: 0 18px;
+    border-bottom: 1px solid var(--study-line); color: var(--study-muted);
+  }
+  #study-color-directions .study-tabs > * { padding: 9px 0; }
+  #study-color-directions .study-tabs strong { color: var(--study-accent); border-bottom: 2px solid currentColor; }
+  #study-color-directions .study-lesson { box-sizing: border-box; max-width: 650px; margin: auto; padding: 16px 21px 20px; }
+  #study-color-directions p { margin: 0; line-height: 1.65; }
+  #study-color-directions .study-question { width: fit-content; margin: 0 0 14px auto; padding: 6px 9px; background: var(--study-pick); border-radius: 6px; }
+  #study-color-directions h2 { margin: 0 0 4px; color: var(--study-ink); font-size: 18px; line-height: 1.4; font-weight: 600; }
+  #study-color-directions .study-figure { margin: 10px 0; padding: 8px 11px; background: var(--study-figure); border-radius: 6px; }
+  #study-color-directions .study-controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+  #study-color-directions .study-play { font: inherit; background: var(--study-pick); color: var(--study-accent); border: 0; border-radius: 4px; padding: 4px 9px; min-width: 48px; }
+  #study-color-directions canvas { display: block; width: 100%; height: 116px; }
+  #study-color-directions .study-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--study-muted); }
+  #study-color-directions .study-legend span:first-child { color: var(--study-accent); }
+  @media (max-width: 490px) {
+    #study-color-directions .study-layout { grid-template-columns: minmax(0, 1fr); }
+    #study-color-directions .study-sidebar { display: none; }
+    #study-color-directions .study-lesson { padding: 13px; }
+  }
+  @media (pointer: coarse) {
+    #study-color-directions button { min-height: 44px; }
+  }
+</style>
+<script>
+  (() => {
+    const root = document.getElementById("study-color-directions");
+    const mock = root.querySelector(".study-window");
+    const paletteButtons = root.querySelectorAll("[data-palette]");
+    const modeButtons = root.querySelectorAll("[data-mode]");
+    const appearanceMenu = root.querySelector(".study-appearance");
+    const toggle = root.querySelector(".study-dots");
+    const popover = root.querySelector(".study-popover");
+    const control = root.querySelector(".study-play");
+    const canvas = root.querySelector("canvas");
+    const context = canvas.getContext("2d");
+    const appearance = matchMedia("(prefers-color-scheme: dark)");
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    const state = { palette: "paper", mode: null };
+    let progress = 0.58;
+    let frame = null;
+    let previousTime = null;
+
+    function draw() {
+      const { width, height } = canvas.getBoundingClientRect();
+      const ratio = devicePixelRatio || 1;
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
+      context.scale(ratio, ratio);
+      const accent = getComputedStyle(control).color;
+      const muted = getComputedStyle(root.querySelector(".study-current")).color;
+      const surface = getComputedStyle(root.querySelector(".study-figure")).backgroundColor;
+      const startX = width * 0.18;
+      const run = width * 0.65;
+      const startY = 14;
+      const fall = height - 31;
+      const x = startX + run * progress;
+      const y = startY + fall * progress ** 2;
+
+      context.strokeStyle = muted;
+      context.lineWidth = 1;
+      context.globalAlpha = 0.4;
+      context.beginPath();
+      context.moveTo(12, startY + fall);
+      context.lineTo(width - 12, startY + fall);
+      context.stroke();
+      context.setLineDash([4, 4]);
+      context.beginPath();
+      context.moveTo(startX, startY);
+      context.lineTo(startX, startY + fall);
+      context.moveTo(startX, y);
+      context.lineTo(x, y);
+      context.stroke();
+      context.setLineDash([]);
+
+      context.strokeStyle = accent;
+      context.lineWidth = 1.6;
+      context.beginPath();
+      context.moveTo(startX, startY);
+      context.quadraticCurveTo(startX + run / 2, startY, startX + run, startY + fall);
+      context.stroke();
+      context.globalAlpha = 1;
+
+      context.beginPath();
+      context.arc(startX, y, 4, 0, Math.PI * 2);
+      context.fillStyle = surface;
+      context.fill();
+      context.strokeStyle = muted;
+      context.stroke();
+      context.beginPath();
+      context.arc(x, y, 4, 0, Math.PI * 2);
+      context.fillStyle = accent;
+      context.fill();
+    }
+
+    function renderPalette() {
+      mock.dataset.theme = state.palette;
+      const mode = state.mode ?? (appearance.matches ? "dark" : "light");
+      mock.style.colorScheme = mode;
+      for (const button of paletteButtons) {
+        button.setAttribute("aria-pressed", String(button.dataset.palette === state.palette));
+      }
+      for (const button of modeButtons) {
+        button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+      }
+      draw();
+    }
+
+    function showPopover(open) {
+      popover.hidden = !open;
+      toggle.setAttribute("aria-expanded", String(open));
+    }
+
+    function advance(time) {
+      if (previousTime !== null) progress = Math.min(1, progress + (time - previousTime) / 1450);
+      previousTime = time;
+      draw();
+      if (progress === 1) {
+        frame = null;
+        control.textContent = "重播";
+        return;
+      }
+      frame = requestAnimationFrame(advance);
+    }
+
+    toggle.addEventListener("click", () => showPopover(popover.hidden));
+    root.addEventListener("click", (event) => {
+      if (!appearanceMenu.contains(event.target)) showPopover(false);
+    });
+    appearanceMenu.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !popover.hidden) {
+        showPopover(false);
+        toggle.focus();
+      }
+    });
+    for (const button of paletteButtons) {
+      button.addEventListener("click", () => {
+        state.palette = button.dataset.palette;
+        renderPalette();
+        showPopover(false);
+        toggle.focus();
+      });
+    }
+    for (const button of modeButtons) {
+      button.addEventListener("click", () => {
+        state.mode = button.dataset.mode;
+        renderPalette();
+        showPopover(false);
+        toggle.focus();
+      });
+    }
+    control.addEventListener("click", () => {
+      if (frame !== null) {
+        cancelAnimationFrame(frame);
+        frame = null;
+        control.textContent = "继续";
+        return;
+      }
+      if (motion.matches) {
+        progress = progress === 1 ? 0.58 : 1;
+        control.textContent = progress === 1 ? "重播" : "播放";
+        draw();
+        return;
+      }
+      if (control.textContent !== "继续") progress = 0;
+      previousTime = null;
+      control.textContent = "暂停";
+      frame = requestAnimationFrame(advance);
+    });
+
+    new ResizeObserver(draw).observe(canvas);
+    appearance.addEventListener("change", renderPalette);
+    renderPalette();
+  })();
+</script>
+
+</body>
+</html>

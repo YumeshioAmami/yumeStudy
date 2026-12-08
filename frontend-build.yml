@@ -1,0 +1,27 @@
+appId: com.yumestudy.app
+productName: yumeStudy
+electronDist: node_modules/electron/dist
+directories:
+  output: build/release
+files:
+  - electron/main.cjs
+  - package.json
+extraResources:
+  - from: dist
+    to: dist
+  - from: build/backend/yumestudy-backend
+    to: backend
+  - from: build/java
+    to: java
+  - from: build/sandbox-python
+    to: sandbox-python
+  - from: resources/yumeCoreHost.jar
+    to: yumeCoreHost.jar
+  - from: modules
+    to: modules
+win:
+  target: nsis
+  signAndEditExecutable: false
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true

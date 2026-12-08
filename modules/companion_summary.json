@@ -1,0 +1,28 @@
+{
+  "module_id": "companion_summary",
+  "version": "1.0.0",
+  "entities": [{
+    "name": "companion_summaries",
+    "key": ["id"],
+    "sync": true,
+    "assets": false,
+    "columns": {
+      "id": "TEXT", "friend_id": "TEXT", "content": "TEXT", "expires_at": "TEXT",
+      "updated_at": "TEXT", "deleted_at": "TEXT", "origin_product_id": "TEXT",
+      "origin_device_id": "TEXT"
+    }
+  }],
+  "migrations": [{
+    "version": 1,
+    "sql": [
+      "CREATE TABLE companion_summaries (id TEXT PRIMARY KEY, friend_id TEXT NOT NULL, content TEXT NOT NULL, expires_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT, origin_product_id TEXT NOT NULL, origin_device_id TEXT NOT NULL)"
+    ]
+  }, {
+    "version": 2,
+    "sql": [
+      "UPDATE grants SET revoked_at = created_at WHERE module_id = 'companion_summary' AND resource_id IS NULL AND revoked_at IS NULL",
+      "CREATE TRIGGER companion_summary_scoped_grant AFTER INSERT ON grants WHEN NEW.module_id = 'companion_summary' AND NEW.resource_id IS NULL BEGIN UPDATE grants SET revoked_at = NEW.created_at WHERE id = NEW.id; END"
+    ]
+  }],
+  "access": [{"product_id": "yumeFriend", "permission": "read"}]
+}
