@@ -1,4 +1,6 @@
 import json
+from typing import Literal
+from uuid import uuid4
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
@@ -31,3 +33,29 @@ def set_model_config(request: Request, body: ModelConfig):
     data = {"url": body.url, "model": body.model, "key": body.key or previous.get("key", "")}
     path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     return {"url": data["url"], "model": data["model"], "has_key": bool(data["key"])}
+
+
+class Appearance(BaseModel):
+    palette: Literal["paper", "sage", "slate", "tea", "sakura"] = "paper"
+    mode: Literal["system", "light", "dark"] = "system"
+
+
+@router.get("/settings/appearance")
+def get_appearance(request: Request) -> Appearance:
+    path = request.app.state.store.root / "appearance.json"
+    try:
+        return Appearance.model_validate_json(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return Appearance()
+
+
+@router.put("/settings/appearance")
+def set_appearance(request: Request, body: Appearance) -> Appearance:
+    path = request.app.state.store.root / "appearance.json"
+    temporary = path.with_suffix(f".{uuid4().hex}.tmp")
+    try:
+        temporary.write_text(body.model_dump_json(), encoding="utf-8")
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return body

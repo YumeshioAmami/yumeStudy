@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import Markdown from 'react-markdown';
@@ -13,6 +13,10 @@ import { Animation } from './animation';
 import './style.css';
 
 const themes = [['paper', '纸白'], ['sage', '苔绿'], ['slate', '石板蓝'], ['tea', '茶褐'], ['sakura', '樱粉']] as const;
+const modes = [['light', '浅色'], ['dark', '深色'], ['system', '跟随系统']] as const;
+type Appearance = { palette: typeof themes[number][0]; mode: typeof modes[number][0] };
+const systemScheme = window.matchMedia('(prefers-color-scheme: dark)');
+const defaultAppearance: Appearance = { palette: 'paper', mode: 'system' };
 const tabs = ['对话', '图谱', '笔记', '资料'] as const;
 type FormKind = '伙伴' | '主题' | '对话' | '模型';
 type Model = { url: string; model: string; has_key: boolean };
@@ -64,8 +68,9 @@ function App() {
   const [form, setForm] = useState<FormKind>();
   const [editing, setEditing] = useState(false);
   const [model, setModel] = useState<Model>();
-  const [palette, setPalette] = useState(localStorage.getItem('study.palette') || 'paper');
-  const [mode, setMode] = useState(localStorage.getItem('study.mode') || '');
+  const [appearance, setAppearance] = useState<Appearance>();
+  const { palette, mode } = appearance ?? defaultAppearance;
+  const appearanceSave = useRef(Promise.resolve());
   const [menu, setMenu] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
@@ -137,14 +142,34 @@ function App() {
   }, [conversation]);
 
   useEffect(() => {
-    document.documentElement.dataset.palette = palette;
-    localStorage.setItem('study.palette', palette);
-  }, [palette]);
+    api<Appearance>('/settings/appearance').then(setAppearance).catch(error => {
+      setAppearance(defaultAppearance);
+      report(error);
+    });
+  }, []);
 
-  useEffect(() => {
-    document.documentElement.style.colorScheme = mode || 'light dark';
-    localStorage.setItem('study.mode', mode);
-  }, [mode]);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    function applyScheme() {
+      root.dataset.scheme = mode === 'system' ? (systemScheme.matches ? 'dark' : 'light') : mode;
+    }
+    root.dataset.palette = palette;
+    root.dataset.mode = mode;
+    applyScheme();
+    if (mode === 'system') {
+      systemScheme.addEventListener('change', applyScheme);
+      return () => systemScheme.removeEventListener('change', applyScheme);
+    }
+  }, [palette, mode]);
+
+  function changeAppearance(change: Partial<Appearance>) {
+    const next = { palette, mode, ...change };
+    setAppearance(next);
+    setMenu(false);
+    appearanceSave.current = appearanceSave.current
+      .then(() => api('/settings/appearance', 'PUT', next))
+      .then(() => undefined, report);
+  }
 
   useEffect(() => { bottom.current?.scrollIntoView({ block: 'nearest' }); }, [messages, partial]);
 
@@ -229,13 +254,19 @@ function App() {
       <strong>yumeStudy</strong>
       {topic && <span className="secondary">{partner?.name} / {topic.title}</span>}
       <div className="appearance">
-        <button className="dots" aria-label="主题设置" aria-expanded={menu} onClick={() => setMenu(!menu)} onKeyDown={event => { if (event.key === 'Escape') setMenu(false); }}><i /><i /><i /></button>
-        {menu && <div className="popover">
-          <div className="secondary">主题颜色</div>
-          <div className="palettes">{themes.map(([id, name]) => <button key={id} aria-pressed={id === palette} onClick={() => { setPalette(id); setMenu(false); }}><i data-color={id} />{name}</button>)}</div>
-          <div className="mode">
-            <button aria-pressed={mode === 'light'} onClick={() => { setMode('light'); setMenu(false); }}>浅色</button>
-            <button aria-pressed={mode === 'dark'} onClick={() => { setMode('dark'); setMenu(false); }}>深色</button>
+        <button className="dots" aria-label="主题设置" aria-expanded={menu} aria-controls="theme-options"
+          disabled={!appearance} onClick={() => setMenu(!menu)} onKeyDown={event => { if (event.key === 'Escape') setMenu(false); }}>
+          <i /><i /><i />
+        </button>
+        {menu && <div className="popover" id="theme-options">
+          <div className="secondary" id="theme-palette-label">主题颜色</div>
+          <div className="palettes" role="group" aria-labelledby="theme-palette-label">
+            {themes.map(([id, name]) => <button key={id} aria-pressed={id === palette} onClick={() => changeAppearance({ palette: id })}>
+              <i data-color={id} />{name}
+            </button>)}
+          </div>
+          <div className="mode" role="group" aria-label="明暗模式">
+            {modes.map(([id, name]) => <button key={id} aria-pressed={id === mode} onClick={() => changeAppearance({ mode: id })}>{name}</button>)}
           </div>
         </div>}
       </div>
@@ -269,10 +300,15 @@ function App() {
       </aside>
 
       <main className="work">
-        {topic && <nav className="tabs" aria-label="主题视图">{tabs.map(name => <button key={name} className={name === tab ? 'active' : ''} onClick={() => setTab(name)}>{name}</button>)}</nav>}
+        {topic && <nav className="tabs" aria-label="主题视图">{tabs.map(name => <button key={name} className={name === tab ? 'active' : ''} aria-current={name === tab ? 'page' : undefined} onClick={() => setTab(name)}>{name}</button>)}</nav>}
         {error && <div className="notice" role="alert">{error}<button aria-label="关闭提示" onClick={() => setError('')}>×</button></div>}
         {!topic && <div className="empty">
-          <button className="primary" onClick={() => { setEditing(false); setForm(partner ? '主题' : '伙伴'); }}>{partner ? '创建学习主题' : '创建伙伴'}</button>
+          <div>
+            <h2>{partner ? '今天想学什么？' : '先创建一位学习伙伴'}</h2>
+            <button className="primary" onClick={() => { setEditing(false); setForm(partner ? '主题' : '伙伴'); }}>
+              {partner ? '创建学习主题' : '创建伙伴'}
+            </button>
+          </div>
         </div>}
 
         {topic && tab === '对话' && <>
