@@ -1,24 +1,37 @@
 @echo off
 setlocal
 
-if exist "%~dp0build\release\win-unpacked\yumeStudy.exe" (
-    start "" "%~dp0build\release\win-unpacked\yumeStudy.exe" %*
+if exist "%~dp0yumeStudy.exe" (
+    start "" /d "%~dp0." "%~dp0yumeStudy.exe" %*
     exit /b
 )
 
-if exist "%~dp0yumeStudy.exe" (
-    start "" "%~dp0yumeStudy.exe" %*
+if exist "%~dp0build\release\win-unpacked\yumeStudy.exe" (
+    start "" /d "%~dp0build\release\win-unpacked" "%~dp0build\release\win-unpacked\yumeStudy.exe" %*
     exit /b
+)
+
+rem The electron-builder NSIS install key for com.yumestudy.app.
+set "installKey=Software\50770a1b-d346-5868-a6c6-1ad93a86c916"
+for %%H in (HKCU HKLM) do (
+    for %%V in (32 64) do (
+        for /f "tokens=2,*" %%T in ('reg query "%%H\%installKey%" /v InstallLocation /reg:%%V 2^>nul') do (
+            if exist "%%U\yumeStudy.exe" (
+                start "" /d "%%U" "%%U\yumeStudy.exe" %*
+                exit /b
+            )
+        )
+    )
 )
 
 if exist "%LOCALAPPDATA%\Programs\yumeStudy\yumeStudy.exe" (
-    start "" "%LOCALAPPDATA%\Programs\yumeStudy\yumeStudy.exe" %*
+    start "" /d "%LOCALAPPDATA%\Programs\yumeStudy" "%LOCALAPPDATA%\Programs\yumeStudy\yumeStudy.exe" %*
     exit /b
 )
 
 for %%F in ("%~dp0yumeStudy.Setup.*.exe" "%~dp0yumeStudy Setup *.exe") do (
     if exist "%%~fF" (
-        start "" "%%~fF"
+        start "" /d "%~dp0." "%%~fF"
         exit /b
     )
 )

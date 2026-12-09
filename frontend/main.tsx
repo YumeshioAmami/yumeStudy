@@ -328,7 +328,7 @@ function App() {
             }} />
             <div className="composer-actions">
               <label className="upload">添加附件<input type="file" multiple disabled={sending} onChange={event => { setAttachments(items => [...items, ...Array.from(event.target.files || [])]); event.target.value = ''; }} /></label>
-              <button type="submit" className="primary" disabled={sending || (!draft.trim() && !attachments.length)}>发送</button>
+              <button type="submit" className="send-button" disabled={sending || (!draft.trim() && !attachments.length)}>发送</button>
             </div>
           </form>}
         </>}
