@@ -1,0 +1,56 @@
+.motion-card {
+  margin: 10px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--control);
+}
+.motion-card header, .motion-transport, .motion-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.motion-card h3, .motion-card h4 { margin: 0; }
+.motion-card h3 { font-size: .95rem; font-weight: 600; }
+.motion-transport { margin: 5px 0 4px; }
+.motion-transport input[type="range"] { flex: 1 1 76px; min-width: 0; min-height: 24px; padding: 0; accent-color: var(--accent); }
+.motion-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.motion-time input { width: 6.4ch; min-height: 25px; padding: 2px 4px; font: inherit; }
+.motion-chips button, .motion-transport button { min-height: 25px; padding: 2px 7px; font-size: .86rem; }
+.motion-chips button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.motion-chart {
+  margin-top: 12px;
+  padding: 9px 8px 0;
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.motion-chart h4, .motion-chart label { font-size: .88rem; font-weight: 600; }
+.motion-trajectory { margin-top: 0; padding: 0; background: transparent; border: 0; }
+.motion-trajectory .motion-plot { max-block-size: 172px; }
+.motion-trajectory .motion-plot text { font-size: 15px; }
+.motion-chart select { font: inherit; margin-left: 5px; }
+.motion-key { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 3px; color: var(--muted); font-size: .82rem; }
+.motion-plot { display: block; width: 100%; }
+.motion-plot text { fill: var(--muted); font-size: 13px; }
+.motion-grid { stroke: var(--line); fill: none; }
+.motion-cursor, .motion-ground { stroke: var(--muted); stroke-dasharray: 4 4; }
+.motion-marker { stroke: var(--page); stroke-width: 1.5; }
+.motion-readings { overflow: auto; max-block-size: 8rem; margin: 2px 0 5px; }
+.motion-readings table { width: 100%; border-collapse: collapse; font-size: .87rem; font-variant-numeric: tabular-nums; }
+.motion-readings th, .motion-readings td { padding: 3px 4px; text-align: left; border-bottom: 1px solid var(--line); }
+.motion-readings td { white-space: nowrap; }
+.motion-dot { display: inline-block; width: .62em; height: .62em; margin-right: 5px; border-radius: 50%; }
+.motion-details summary { cursor: pointer; color: var(--accent); font-size: .87rem; }
+.motion-details:not([open]) > :not(summary) { display: none; }
+.motion-details[open] summary { margin-bottom: 8px; }
+.motion-card .motion-equation-heading { margin-top: 10px; font-size: .88rem; }
+.motion-details .motion-chips, .motion-details .secondary { margin-bottom: 7px; }
+.motion-equations { margin-top: 8px; }
+.motion-formulas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+  gap: 8px;
+}
+.motion-formulas > div { padding: 8px; background: var(--page); border-radius: 6px; line-height: 1.65; }

@@ -1,0 +1,297 @@
+{
+  "module_id": "study_workspace",
+  "version": "1.0.0",
+  "entities": [
+    {
+      "name": "partners",
+      "key": [
+        "id"
+      ],
+      "sync": true,
+      "assets": false,
+      "columns": {
+        "id": "TEXT",
+        "name": "TEXT",
+        "personality": "TEXT",
+        "tone": "TEXT",
+        "speaking_style": "TEXT",
+        "avatar_url": "TEXT",
+        "updated_at": "TEXT",
+        "deleted_at": "TEXT",
+        "origin_device_id": "TEXT",
+        "origin_product_id": "TEXT"
+      }
+    },
+    {
+      "name": "topics",
+      "key": [
+        "id"
+      ],
+      "sync": true,
+      "assets": false,
+      "columns": {
+        "id": "TEXT",
+        "partner_id": "TEXT",
+        "title": "TEXT",
+        "active_route_id": "TEXT",
+        "last_studied_node_id": "TEXT",
+        "updated_at": "TEXT",
+        "deleted_at": "TEXT",
+        "origin_device_id": "TEXT",
+        "origin_product_id": "TEXT"
+      }
+    },
+    {
+      "name": "conversations",
+      "key": [
+        "id"
+      ],
+      "sync": true,
+      "assets": false,
+      "columns": {
+        "id": "TEXT",
+        "topic_id": "TEXT",
+        "title": "TEXT",
+        "title_is_manual": "INTEGER",
+        "updated_at": "TEXT",
+        "deleted_at": "TEXT",
+        "origin_device_id": "TEXT",
+        "origin_product_id": "TEXT"
+      }
+    },
+    {
+      "name": "messages",
+      "key": [
+        "id"
+      ],
+      "sync": true,
+      "assets": false,
+      "columns": {
+        "id": "TEXT",
+        "conversation_id": "TEXT",
+        "role": "TEXT",
+        "content": "TEXT",
+        "created_at": "TEXT",
+        "updated_at": "TEXT",
+        "deleted_at": "TEXT",
+        "origin_device_id": "TEXT",
+        "origin_product_id": "TEXT"
+      }
+    },
+    {
+      "name": "graphs",
+      "key": [
+        "topic_id"
+      ],
+      "sync": true,
+      "assets": false,
+      "columns": {
+        "topic_id": "TEXT",
+        "updated_at": "TEXT",
+        "deleted_at": "TEXT",
+        "origin_device_id": "TEXT",
+        "origin_product_id": "TEXT"
+      }
+    },
+    {
+      "name": "graph_nodes",
+      "key": [
+        "id"
+      ],
+      "sync": true,
+      "assets": false,
+      "columns": {
+        "id": "TEXT",
+        "topic_id": "TEXT",
+        "title": "TEXT",
+        "items": "TEXT",
+        "parent_node_id": "TEXT",
+        "difficulty": "INTEGER",
+        "updated_at": "TEXT",
+        "deleted_at": "TEXT",
+        "origin_device_id": "TEXT",
+        "origin_product_id": "TEXT"
+      }
+    },
+    {
+      "name": "graph_edges",
+      "key": [
+        "id"
+      ],
+      "sync": true,
+      "assets": false,
+      "columns": {
+        "id": "TEXT",
+        "topic_id": "TEXT",
+        "source_node_id": "TEXT",
+        "target_node_id": "TEXT",
+        "updated_at": "TEXT",
+        "deleted_at": "TEXT",
+        "origin_device_id": "TEXT",
+        "origin_product_id": "TEXT"
+      }
+    },
+    {
+      "name": "learning_routes",
+      "key": [
+        "id"
+      ],
+      "sync": true,
+      "assets": false,
+      "columns": {
+        "id": "TEXT",
+        "topic_id": "TEXT",
+        "title": "TEXT",
+        "color": "TEXT",
+        "node_ids": "TEXT",
+        "updated_at": "TEXT",
+        "deleted_at": "TEXT",
+        "origin_device_id": "TEXT",
+        "origin_product_id": "TEXT"
+      }
+    },
+    {
+      "name": "notes",
+      "key": [
+        "id"
+      ],
+      "sync": true,
+      "assets": false,
+      "columns": {
+        "id": "TEXT",
+        "topic_id": "TEXT",
+        "node_id": "TEXT",
+        "title": "TEXT",
+        "body_md": "TEXT",
+        "is_favorite": "INTEGER",
+        "updated_at": "TEXT",
+        "deleted_at": "TEXT",
+        "origin_device_id": "TEXT",
+        "origin_product_id": "TEXT"
+      }
+    },
+    {
+      "name": "files",
+      "key": [
+        "id"
+      ],
+      "sync": true,
+      "assets": true,
+      "columns": {
+        "id": "TEXT",
+        "topic_id": "TEXT",
+        "conversation_id": "TEXT",
+        "message_id": "TEXT",
+        "name": "TEXT",
+        "mime_type": "TEXT",
+        "updated_at": "TEXT",
+        "deleted_at": "TEXT",
+        "origin_device_id": "TEXT",
+        "origin_product_id": "TEXT",
+        "asset_id": "TEXT"
+      }
+    },
+    {
+      "name": "sandbox_scripts",
+      "key": [
+        "id"
+      ],
+      "sync": true,
+      "assets": false,
+      "columns": {
+        "id": "TEXT",
+        "topic_id": "TEXT",
+        "name": "TEXT",
+        "description": "TEXT",
+        "inputs": "TEXT",
+        "code": "TEXT",
+        "updated_at": "TEXT",
+        "deleted_at": "TEXT",
+        "origin_device_id": "TEXT",
+        "origin_product_id": "TEXT"
+      }
+    },
+    {
+      "name": "topic_tool_packs",
+      "key": [
+        "topic_id",
+        "pack_id"
+      ],
+      "sync": true,
+      "assets": false,
+      "columns": {
+        "topic_id": "TEXT",
+        "pack_id": "TEXT",
+        "enabled": "INTEGER",
+        "updated_at": "TEXT",
+        "deleted_at": "TEXT",
+        "origin_device_id": "TEXT",
+        "origin_product_id": "TEXT"
+      }
+    },
+    {
+      "name": "topic_pack_materials",
+      "key": [
+        "id"
+      ],
+      "sync": true,
+      "assets": false,
+      "columns": {
+        "id": "TEXT",
+        "topic_id": "TEXT",
+        "pack_id": "TEXT",
+        "kind": "TEXT",
+        "title": "TEXT",
+        "content": "TEXT",
+        "updated_at": "TEXT",
+        "deleted_at": "TEXT",
+        "origin_device_id": "TEXT",
+        "origin_product_id": "TEXT"
+      }
+    }
+  ],
+  "migrations": [
+    {
+      "version": 1,
+      "sql": [
+        "CREATE TABLE partners (id TEXT NOT NULL, name TEXT NOT NULL, personality TEXT NOT NULL, tone TEXT NOT NULL, speaking_style TEXT NOT NULL, avatar_url TEXT, updated_at TEXT NOT NULL, deleted_at TEXT, origin_device_id TEXT NOT NULL, origin_product_id TEXT NOT NULL, PRIMARY KEY (id))",
+        "CREATE TABLE topics (id TEXT NOT NULL, partner_id TEXT NOT NULL, title TEXT NOT NULL, active_route_id TEXT, last_studied_node_id TEXT, updated_at TEXT NOT NULL, deleted_at TEXT, origin_device_id TEXT NOT NULL, origin_product_id TEXT NOT NULL, PRIMARY KEY (id))",
+        "CREATE INDEX study_topics_partner_id ON topics (partner_id, deleted_at)",
+        "CREATE TABLE conversations (id TEXT NOT NULL, topic_id TEXT NOT NULL, title TEXT NOT NULL, title_is_manual INTEGER NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT, origin_device_id TEXT NOT NULL, origin_product_id TEXT NOT NULL, PRIMARY KEY (id))",
+        "CREATE INDEX study_conversations_topic_id ON conversations (topic_id, deleted_at)",
+        "CREATE TABLE messages (id TEXT NOT NULL, conversation_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT, origin_device_id TEXT NOT NULL, origin_product_id TEXT NOT NULL, PRIMARY KEY (id))",
+        "CREATE INDEX study_messages_conversation_id ON messages (conversation_id, deleted_at)",
+        "CREATE TABLE graphs (topic_id TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT, origin_device_id TEXT NOT NULL, origin_product_id TEXT NOT NULL, PRIMARY KEY (topic_id))",
+        "CREATE TABLE graph_nodes (id TEXT NOT NULL, topic_id TEXT NOT NULL, title TEXT NOT NULL, items TEXT NOT NULL, parent_node_id TEXT, difficulty INTEGER, updated_at TEXT NOT NULL, deleted_at TEXT, origin_device_id TEXT NOT NULL, origin_product_id TEXT NOT NULL, PRIMARY KEY (id))",
+        "CREATE INDEX study_graph_nodes_topic_id ON graph_nodes (topic_id, deleted_at)",
+        "CREATE TABLE graph_edges (id TEXT NOT NULL, topic_id TEXT NOT NULL, source_node_id TEXT NOT NULL, target_node_id TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT, origin_device_id TEXT NOT NULL, origin_product_id TEXT NOT NULL, PRIMARY KEY (id))",
+        "CREATE INDEX study_graph_edges_topic_id ON graph_edges (topic_id, deleted_at)",
+        "CREATE TABLE learning_routes (id TEXT NOT NULL, topic_id TEXT NOT NULL, title TEXT NOT NULL, color TEXT NOT NULL, node_ids TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT, origin_device_id TEXT NOT NULL, origin_product_id TEXT NOT NULL, PRIMARY KEY (id))",
+        "CREATE INDEX study_learning_routes_topic_id ON learning_routes (topic_id, deleted_at)",
+        "CREATE TABLE notes (id TEXT NOT NULL, topic_id TEXT NOT NULL, node_id TEXT, title TEXT NOT NULL, body_md TEXT NOT NULL, is_favorite INTEGER NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT, origin_device_id TEXT NOT NULL, origin_product_id TEXT NOT NULL, PRIMARY KEY (id))",
+        "CREATE INDEX study_notes_topic_id ON notes (topic_id, deleted_at)",
+        "CREATE TABLE files (id TEXT NOT NULL, topic_id TEXT NOT NULL, conversation_id TEXT, message_id TEXT, name TEXT NOT NULL, mime_type TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT, origin_device_id TEXT NOT NULL, origin_product_id TEXT NOT NULL, PRIMARY KEY (id))",
+        "CREATE INDEX study_files_topic_id ON files (topic_id, deleted_at)",
+        "CREATE INDEX study_files_conversation_id ON files (conversation_id, deleted_at)",
+        "CREATE TABLE sandbox_scripts (id TEXT NOT NULL, topic_id TEXT NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL, inputs TEXT NOT NULL, code TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT, origin_device_id TEXT NOT NULL, origin_product_id TEXT NOT NULL, PRIMARY KEY (id))",
+        "CREATE INDEX study_sandbox_scripts_topic_id ON sandbox_scripts (topic_id, deleted_at)",
+        "CREATE TABLE topic_tool_packs (topic_id TEXT NOT NULL, pack_id TEXT NOT NULL, enabled INTEGER NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT, origin_device_id TEXT NOT NULL, origin_product_id TEXT NOT NULL, PRIMARY KEY (topic_id, pack_id))",
+        "CREATE TABLE topic_pack_materials (id TEXT NOT NULL, topic_id TEXT NOT NULL, pack_id TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, content TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT, origin_device_id TEXT NOT NULL, origin_product_id TEXT NOT NULL, PRIMARY KEY (id))",
+        "CREATE INDEX study_topic_pack_materials_topic_id ON topic_pack_materials (topic_id, deleted_at)"
+      ]
+    },
+    {
+      "version": 2,
+      "sql": [
+        "ALTER TABLE files ADD COLUMN asset_id TEXT",
+        "CREATE INDEX study_files_asset_id ON files (asset_id)"
+      ]
+    }
+  ],
+  "access": [
+    {
+      "product_id": "yumeStudy",
+      "permission": "write"
+    }
+  ]
+}

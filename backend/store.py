@@ -4,10 +4,11 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import JSON, Column, ForeignKey, MetaData, Table, create_engine, event, select
-from sqlalchemy import Boolean, Float, String, Text
+from sqlalchemy import JSON, Column, ForeignKey, ForeignKeyConstraint, MetaData, Table, create_engine, event, select
+from sqlalchemy import Boolean, Float, Integer, String, Text, inspect
 
 metadata = MetaData()
+DEFAULT_CONVERSATION_TITLE = "新对话"
 
 
 def key(name="id"):
@@ -24,7 +25,7 @@ def field(name, kind=String, nullable=False):
 
 partners = Table(
     "partners", metadata, key(), field("name"), field("personality", Text),
-    field("tone"), field("speaking_style", Text),
+    field("tone"), field("speaking_style", Text), field("avatar_url", Text),
 )
 topics = Table(
     "topics", metadata, key(), ref("partner_id", "partners.id"), field("title"),
@@ -32,6 +33,7 @@ topics = Table(
 )
 conversations = Table(
     "conversations", metadata, key(), ref("topic_id", "topics.id"), field("title"),
+    Column("title_is_manual", Boolean, nullable=False, server_default="0"),
 )
 messages = Table(
     "messages", metadata, key(), ref("conversation_id", "conversations.id"),
@@ -42,7 +44,7 @@ graphs = Table(
 )
 nodes = Table(
     "graph_nodes", metadata, key(), ref("topic_id", "graphs.topic_id"), field("title"),
-    field("items", JSON),
+    field("items", JSON), field("parent_node_id", nullable=True), field("difficulty", Integer, nullable=True),
 )
 edges = Table(
     "graph_edges", metadata, key(), ref("topic_id", "graphs.topic_id"),
@@ -51,6 +53,17 @@ edges = Table(
 routes = Table(
     "learning_routes", metadata, key(), ref("topic_id", "topics.id"), field("title"),
     field("color"), field("node_ids", JSON),
+)
+topic_tool_packs = Table(
+    "topic_tool_packs", metadata,
+    Column("topic_id", String, ForeignKey("topics.id", ondelete="CASCADE"), primary_key=True),
+    key("pack_id"), field("enabled", Boolean),
+)
+topic_pack_materials = Table(
+    "topic_pack_materials", metadata, key(), field("topic_id"), field("pack_id"),
+    field("kind"), field("title"), field("content", JSON), field("updated_at"),
+    ForeignKeyConstraint(["topic_id", "pack_id"], ["topic_tool_packs.topic_id", "topic_tool_packs.pack_id"],
+                         ondelete="CASCADE"),
 )
 notes = Table(
     "notes", metadata, key(), ref("topic_id", "topics.id"),
@@ -62,6 +75,12 @@ files = Table(
     ref("conversation_id", "conversations.id", nullable=True),
     ref("message_id", "messages.id", nullable=True),
     field("name"), field("mime_type"), field("storage_path"),
+)
+sandbox_scripts = Table(
+    "sandbox_scripts", metadata, key(),
+    Column("topic_id", String, ForeignKey("topics.id", ondelete="CASCADE"), nullable=False, index=True),
+    field("name"), field("description", Text), field("inputs", Text),
+    field("code", Text), field("updated_at"),
 )
 memories = Table(
     "memories", metadata, key(), ref("partner_id", "partners.id"),
@@ -78,8 +97,16 @@ summary_links = Table(
 sync_addresses = Table(
     "sync_addresses", metadata, key(), field("host"), field("port"),
 )
+sidebar_pins = Table(
+    "sidebar_pins", metadata, key("item_type"), key("item_id"),
+)
 received_summaries = Table(
     "received_summaries", metadata, key("peer_id"), key("summary_id"), field("summary", JSON),
+)
+
+workspace_sync_state = Table(
+    "workspace_sync_state", metadata, key("entity"),
+    Column("record_key", JSON, primary_key=True), field("fingerprint"),
 )
 
 
@@ -99,6 +126,27 @@ class Store:
         self.engine = create_engine(f"sqlite:///{(root / 'study.db').as_posix()}")
         event.listen(self.engine, "connect", self.configure)
         metadata.create_all(self.engine)
+        columns = {column["name"] for column in inspect(self.engine).get_columns("graph_nodes")}
+        with self.engine.begin() as connection:
+            partner_columns = {column["name"] for column in inspect(connection).get_columns("partners")}
+            if "avatar_url" not in partner_columns:
+                connection.exec_driver_sql("ALTER TABLE partners ADD COLUMN avatar_url TEXT")
+            conversation_columns = inspect(connection).get_columns("conversations")
+            if "title_is_manual" not in {column["name"] for column in conversation_columns}:
+                connection.exec_driver_sql(
+                    "ALTER TABLE conversations ADD COLUMN title_is_manual BOOLEAN NOT NULL DEFAULT 0"
+                )
+                connection.execute(conversations.update().where(
+                    conversations.c.title != DEFAULT_CONVERSATION_TITLE
+                ).values(title_is_manual=True))
+            for name, kind in (("parent_node_id", "TEXT"), ("difficulty", "INTEGER")):
+                if name not in columns:
+                    connection.exec_driver_sql(f"ALTER TABLE graph_nodes ADD COLUMN {name} {kind}")
+            for row in connection.execute(select(nodes.c.id, nodes.c["items"])).mappings():
+                if any("covered" in item or "mastery" not in item for item in row["items"]):
+                    items = [{"id": item["id"], "content": item["content"],
+                              "mastery": item.get("mastery", 0)} for item in row["items"]]
+                    connection.execute(nodes.update().where(nodes.c.id == row["id"]).values(items=items))
 
     @staticmethod
     def configure(connection, _):

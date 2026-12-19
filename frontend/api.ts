@@ -1,10 +1,13 @@
-export type Partner = { id: string; name: string; personality: string; tone: string; speaking_style: string };
+export type Partner = { id: string; name: string; personality: string; tone: string; speaking_style: string; avatar_url: string | null };
 export type Topic = { id: string; title: string; active_route_id: string | null; last_studied_node_id: string | null };
-export type Conversation = { id: string; title: string };
+export type Conversation = { id: string; title: string; title_is_manual: boolean };
 export type Attachment = { id: string; name: string; mime_type: string };
+export type InlineArtifact = { file: Attachment; data: unknown };
+export type SandboxScriptSummary = { id: string; name: string; description: string; inputs: string; updated_at: string };
+export type SandboxScript = SandboxScriptSummary & { code: string };
 export type Message = { id: string; role: 'assistant' | 'user'; content: string; attachments: Attachment[] };
-export type Item = { id: string; content: string; covered: boolean };
-export type GraphNode = { id: string; title: string; items: Item[]; completion: number };
+export type Item = { id: string; content: string; mastery: number };
+export type GraphNode = { id: string; title: string; items: Item[]; mastery: number; parent_node_id: string | null; difficulty: number | null };
 export type Edge = { id: string; source_node_id: string; target_node_id: string };
 export type Graph = { nodes: GraphNode[]; edges: Edge[] };
 export type Route = { id: string; title: string; node_ids: string[]; color: string };
@@ -36,9 +39,14 @@ export function upload(path: string, file: File) {
   return api<Attachment>(path, 'POST', form);
 }
 
-export async function send(conversation: string, content: string, fileIds: string[], receive: (event: string, data: { text?: string; name?: string; status?: string; message?: Message | string }) => void) {
+export async function send(conversation: string, content: string, fileIds: string[], receive: (event: string, data: {
+  text?: string; name?: string; status?: string; message?: Message | string;
+  conversation_title?: Pick<Conversation, 'id' | 'title'> | null;
+  file?: Attachment; data?: unknown;
+}) => void, signal?: AbortSignal) {
   const response = await checked(await fetch(base + '/conversations/' + conversation + '/messages', {
     method: 'POST',
+    signal,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ content, file_ids: fileIds }),
   }));

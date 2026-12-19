@@ -3,7 +3,7 @@ from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 router = APIRouter()
 
@@ -38,6 +38,7 @@ def set_model_config(request: Request, body: ModelConfig):
 class Appearance(BaseModel):
     palette: Literal["paper", "sage", "slate", "tea", "sakura"] = "paper"
     mode: Literal["system", "light", "dark"] = "system"
+    zoom: int = Field(default=100, ge=70, le=150, multiple_of=10)
 
 
 @router.get("/settings/appearance")

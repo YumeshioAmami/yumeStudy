@@ -11,9 +11,15 @@ def scoped(tx, table, topic_id, identifier):
     return db.get(tx, table, identifier, table.c.topic_id == topic_id)
 
 
+def mastery_items(items):
+    return [{"id": item["id"], "content": item["content"], "mastery": item.get("mastery", 0)}
+            for item in items]
+
+
 def node_view(node):
-    items = node["items"]
-    return {**node, "completion": sum(item["covered"] for item in items) / len(items) if items else 0}
+    items = mastery_items(node["items"])
+    return {**node, "items": items,
+            "mastery": sum(item["mastery"] for item in items) / len(items) if items else 0}
 
 
 def get_graph(tx, topic_id):
@@ -35,9 +41,17 @@ def save_node(tx, topic_id, values, node_id=None):
     items = values.get("items")
     if items is not None and len({item["id"] for item in items}) != len(items):
         raise HTTPException(422, "节点内的细项编号必须唯一")
+    parent_id = values.get("parent_node_id")
+    visited = {node_id} if node_id else set()
+    while parent_id:
+        if parent_id in visited:
+            raise HTTPException(422, "父节点不能形成循环")
+        visited.add(parent_id)
+        parent_id = scoped(tx, db.nodes, topic_id, parent_id)["parent_node_id"]
     if node_id is None:
         ensure_graph(tx, topic_id)
-        return node_view(db.add(tx, db.nodes, topic_id=topic_id, **values))
+        return node_view(db.add(tx, db.nodes, topic_id=topic_id,
+                                **{"parent_node_id": None, "difficulty": None, **values}))
     scoped(tx, db.nodes, topic_id, node_id)
     return node_view(db.change(tx, db.nodes, node_id, **values))
 
@@ -54,13 +68,14 @@ def save_edge(tx, topic_id, source, target):
     )
 
 
-def mark_progress(tx, topic_id, node_id, covered_ids):
+def update_mastery(tx, topic_id, node_id, ratings):
     node = scoped(tx, db.nodes, topic_id, node_id)
-    wanted = set(covered_ids)
-    if not wanted <= {item["id"] for item in node["items"]}:
+    by_id = {rating["item_id"]: rating["mastery"] for rating in ratings}
+    if not set(by_id) <= {item["id"] for item in node["items"]}:
         raise HTTPException(422, "细项不属于当前节点")
-    items = [{**item, "covered": item["covered"] or item["id"] in wanted} for item in node["items"]]
-    updated = save_node(tx, topic_id, {"items": items}, node_id)
+    items = [{**item, "mastery": by_id.get(item["id"], item.get("mastery", 0))}
+             for item in node["items"]]
+    updated = save_node(tx, topic_id, {"items": mastery_items(items)}, node_id)
     db.change(tx, db.topics, topic_id, last_studied_node_id=node_id)
     return updated
 
@@ -75,6 +90,17 @@ def remove_node(tx, topic_id, node_id, replacement=None):
         transferred = [{**item, "id": db.new_id() if item["id"] in existing_ids else item["id"]}
                        for item in source["items"]]
         save_node(tx, topic_id, {"items": target["items"] + transferred}, replacement)
+    children = db.rows(tx, db.nodes, db.nodes.c.parent_node_id == node_id)
+    if replacement is not None:
+        # A descendant can be the merge target. Detach it before moving children.
+        ancestor = target["parent_node_id"]
+        while ancestor and ancestor != node_id:
+            ancestor = scoped(tx, db.nodes, topic_id, ancestor)["parent_node_id"]
+        if ancestor == node_id:
+            db.change(tx, db.nodes, replacement, parent_node_id=source["parent_node_id"])
+    for child in children:
+        if child["id"] != replacement:
+            db.change(tx, db.nodes, child["id"], parent_node_id=replacement or source["parent_node_id"])
     affected = or_(db.edges.c.source_node_id == node_id, db.edges.c.target_node_id == node_id)
     old_edges = db.rows(tx, db.edges, affected)
     tx.execute(db.edges.delete().where(affected))
@@ -121,7 +147,10 @@ def create_node(request: Request, topic_id: str, body: c.Node):
 @router.patch("/graph/nodes/{node_id}")
 def edit_node(request: Request, topic_id: str, node_id: str, body: c.NodePatch):
     with request.app.state.store.transaction() as tx:
-        return save_node(tx, topic_id, body.model_dump(exclude_none=True), node_id)
+        values = body.model_dump(exclude_unset=True)
+        values = {key: value for key, value in values.items()
+                  if value is not None or key in {"parent_node_id", "difficulty"}}
+        return save_node(tx, topic_id, values, node_id)
 
 
 @router.delete("/graph/nodes/{node_id}", status_code=204)

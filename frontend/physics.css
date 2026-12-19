@@ -1,0 +1,65 @@
+.message .physics-card {
+  inline-size: min(430px, var(--animation-width, 100%));
+  max-inline-size: 100%;
+  margin-block: .8rem;
+  padding: .55rem .7rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: .84em;
+}
+.physics-card > header, .physics-query {
+  display: flex;
+  gap: .45rem;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.physics-view-switch { display: inline-flex; gap: .15rem; }
+.physics-view-switch button { border: 1px solid var(--line); border-radius: 6px; padding: .12em .45em; color: inherit; background: transparent; font: inherit; }
+.physics-view-switch button[aria-pressed="true"] { background: var(--surface); border-color: currentColor; }
+.physics-card select { max-inline-size: 100%; font-size: inherit; padding: .15em .35em; }
+.physics-chart { display: block; inline-size: 100%; }
+.physics-chart text { fill: currentColor; font-size: 10px; }
+.physics-grid { fill: none; stroke: currentColor; stroke-opacity: .16; }
+.physics-cursor { fill: var(--surface); stroke: currentColor; stroke-width: 1.7; }
+.physics-query button { padding: .1em .4em; font-size: inherit; }
+.physics-query input { flex: 1; min-inline-size: 5rem; padding: 0; }
+.physics-query output { min-inline-size: 8ch; text-align: right; font-variant-numeric: tabular-nums; }
+.physics-scene { display: block; inline-size: 100%; margin-block: .25rem; overflow: visible; }
+.physics-scene text { fill: currentColor; font-size: 10px; }
+.scene-ground { stroke: currentColor; stroke-opacity: .32; stroke-width: 1.4; fill: none; }
+.scene-object-outline { stroke: currentColor; stroke-opacity: .38; stroke-width: 1.4; fill: none; }
+.scene-block { fill: #df8250; stroke: #a74f29; stroke-width: 1.3; }
+.scene-block-alt { fill: #379781; stroke: #237362; stroke-width: 1.3; }
+.scene-spring { fill: none; stroke: #3b81ad; stroke-width: 2.3; stroke-linejoin: round; }
+.scene-rope { stroke: #64717b; stroke-width: 1.5; }
+.scene-pivot { fill: #64717b; }
+.scene-mass { fill: #df8250; stroke: white; stroke-width: 1.5; }
+.scene-orbit { fill: none; stroke: #3b81ad; stroke-opacity: .4; stroke-width: 1.3; stroke-dasharray: 4 3; }
+.scene-trail { fill: none; stroke: #3b81ad; stroke-width: 1.8; }
+.scene-star { fill: #dfad4d; stroke: #bb842b; }
+.scene-wave { fill: none; stroke: #3b81ad; stroke-width: 2; }
+.scene-lens { stroke: #379781; stroke-width: 4; stroke-linecap: round; }
+.scene-ray { fill: none; stroke: #df8250; stroke-width: 1.8; }
+.scene-controls { gap: .35rem; }
+.scene-controls output { min-inline-size: 5ch; }
+.message .physics-readings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: .45rem;
+  margin: .45rem 0;
+  padding: 0;
+  list-style: none;
+}
+.physics-readings li { min-inline-size: 0; overflow-wrap: anywhere; }
+.physics-readings span, .physics-readings strong { display: block; }
+.physics-readings strong { font-variant-numeric: tabular-nums; }
+.physics-card details > summary { cursor: pointer; }
+.physics-card details:not([open]) > :not(summary) { display: none; }
+.physics-card .physics-equation { margin-block: .3rem; overflow-wrap: anywhere; }
+.markdown-table { max-inline-size: 100%; overflow-x: auto; margin-block: .65em; }
+.markdown-table table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.markdown-table th, .markdown-table td { border: 1px solid var(--line); padding: .25em .55em; }
+.markdown-table th { background: var(--surface); }
+.physics-card .markdown-table { font-size: .92em; }

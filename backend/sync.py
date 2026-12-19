@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from . import store as db
+from .workspace_sync import sync_workspace
 
 router = APIRouter(prefix="/sync")
 MODULE = "companion_summary"
@@ -107,14 +108,13 @@ def generate_summary(store, partner_id):
                 db.messages.c.created_at >= since).distinct()
         recent = len(tx.execute(recent_topics).all())
         progressed = sum(bool(topic["last_studied_node_id"]) for topic in topics)
-        count = covered = 0
-        for topic in topics:
-            for node in db.rows(tx, db.nodes, db.nodes.c.topic_id == topic["id"]):
-                count += len(node["items"])
-                covered += sum(item["covered"] for item in node["items"])
-    content = f"最近一周在 {recent} 个主题中交流学习。共有 {len(topics)} 个学习主题，其中 {progressed} 个有学习进度。"
-    if count:
-        content += f"已覆盖 {covered}/{count} 个细分知识点。"
+        mastery_values = [item.get("mastery", 0) for topic in topics
+                          for node in db.rows(tx, db.nodes, db.nodes.c.topic_id == topic["id"])
+                          for item in node["items"]]
+        mastery = sum(mastery_values) / len(mastery_values) if mastery_values else 0
+    content = f"最近一周在 {recent} 个主题中交流学习。共有 {len(topics)} 个学习主题，其中 {progressed} 个有学习记录。"
+    if mastery_values:
+        content += f"各知识细项的对话掌握度平均为 {round(mastery * 100)}%。"
     return {"id": summary_id(partner_id), "friend_id": partner_id, "content": content,
             "expires_at": (now + timedelta(days=7)).isoformat()}
 
@@ -265,3 +265,10 @@ def sync(request: Request, peer_id: str):
         if item["module_id"] == MODULE and item["resource_id"]:
             publish_summary(store, item["resource_id"])
     return Response(status_code=204)
+
+
+@router.post("/peers/{peer_id}/workspace")
+def workspace_sync(request: Request, peer_id: str):
+    if peer_record(peer_id)["product_id"] != PRODUCT:
+        raise HTTPException(422, "学习数据仅在 yumeStudy 设备间同步")
+    return sync_workspace(request.app.state.store, peer_id, read, write, core)

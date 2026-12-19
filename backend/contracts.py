@@ -1,4 +1,20 @@
-from pydantic import BaseModel, Field
+from dataclasses import dataclass
+from typing import Annotated
+
+from pydantic import BaseModel, Field, StringConstraints
+
+
+@dataclass
+class ToolArtifact:
+    name: str
+    mime_type: str
+    data: dict
+
+
+@dataclass
+class ToolResult:
+    summary: dict
+    artifact: ToolArtifact | None = None
 
 
 class Named(BaseModel):
@@ -10,6 +26,8 @@ class Partner(BaseModel):
     personality: str = ""
     tone: str = ""
     speaking_style: str = ""
+    avatar_url: str | None = Field(default=None, max_length=1_500_000,
+                                   pattern=r"^data:image/(png|jpeg|webp|gif);base64,")
 
 
 class PartnerPatch(BaseModel):
@@ -17,11 +35,25 @@ class PartnerPatch(BaseModel):
     personality: str | None = None
     tone: str | None = None
     speaking_style: str | None = None
+    avatar_url: str | None = Field(default=None, max_length=1_500_000,
+                                   pattern=r"^data:image/(png|jpeg|webp|gif);base64,")
 
 
 class TopicPatch(BaseModel):
-    title: str | None = Field(default=None, min_length=1)
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None = None
     active_route_id: str | None = None
+    pack_ids: list[str] | None = None
+
+
+ConversationTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class ConversationCreate(BaseModel):
+    title: ConversationTitle | None = None
+
+
+class ConversationRename(BaseModel):
+    title: ConversationTitle
 
 
 class SendMessage(BaseModel):
@@ -32,14 +64,18 @@ class SendMessage(BaseModel):
 class Item(BaseModel):
     id: str = Field(min_length=1)
     content: str = Field(min_length=1)
-    covered: bool = False
+    mastery: float = Field(default=0, ge=0, le=1)
 
 
 class Node(Named):
+    parent_node_id: str | None = None
+    difficulty: int | None = Field(default=None, ge=1, le=5)
     items: list[Item] = Field(default_factory=list)
 
 
 class NodePatch(BaseModel):
+    parent_node_id: str | None = None
+    difficulty: int | None = Field(default=None, ge=1, le=5)
     title: str | None = Field(default=None, min_length=1)
     items: list[Item] | None = None
 

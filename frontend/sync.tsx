@@ -4,11 +4,13 @@ import { api } from './api';
 import type { Partner } from './api';
 
 type Device = { id: string; name: string };
-type Peer = { id: string; name: string };
+type Peer = { id: string; name: string; product_id: string };
 type Summary = { id: string; friend_id: string; content: string };
 type Summaries = { incoming: Summary[]; outgoing: Summary[] };
 
-export function SyncView({ partner, close }: { partner?: Partner; close: () => void }) {
+export function SyncView({ partner, close, onWorkspaceSync }: {
+  partner?: Partner; close: () => void; onWorkspaceSync: () => Promise<void>;
+}) {
   const [devices, setDevices] = useState<Device[]>([]);
   const [peers, setPeers] = useState<Peer[]>([]);
   const [peer, setPeer] = useState('');
@@ -36,6 +38,7 @@ export function SyncView({ partner, close }: { partner?: Partner; close: () => v
   }
 
   const root = '/sync/peers/' + peer;
+  const studyPeer = peers.find(item => item.id === peer)?.product_id === 'yumeStudy';
   const descriptions = () => api<Summaries>(root + '/summaries').then(setSummaries);
 
   useEffect(() => { void run(async () => { await refresh(); }); }, []);
@@ -59,8 +62,8 @@ export function SyncView({ partner, close }: { partner?: Partner; close: () => v
   }
 
   return <div className="modal-backdrop" onKeyDown={event => { if (event.key === 'Escape') close(); }}>
-    <section className="modal sync-modal" aria-label="生态同步">
-      <div className="panel-head"><h2>生态同步</h2><button aria-label="关闭" onClick={close}>×</button></div>
+    <section className="modal sync-modal" role="dialog" aria-modal="true" aria-labelledby="sync-heading">
+      <div className="panel-head"><h2 id="sync-heading">生态同步</h2><button autoFocus onClick={close}>返回设置</button></div>
       <div className="actions">
         <button disabled={busy} onClick={() => void run(() => refresh())}>刷新设备</button>
         <button disabled={busy} onClick={() => void run(() => api('/sync/pairing', 'PUT', { enabled: true }))}>允许配对</button>
@@ -79,7 +82,12 @@ export function SyncView({ partner, close }: { partner?: Partner; close: () => v
         <option value="">选择设备</option>
         {peers.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>
-      {peer && <div className="actions">
+      {studyPeer && <button disabled={busy} onClick={() => void run(async () => {
+        await api(root + '/workspace', 'POST');
+        await onWorkspaceSync();
+        setError('学习数据同步完成');
+      })}>同步学习数据</button>}
+      {peer && !studyPeer && <div className="actions">
         <button disabled={busy} onClick={() => void run(async () => { await api(root + '/run', 'POST'); await descriptions(); })}>同步摘要</button>
         {partner && <button disabled={busy} onClick={() => void run(async () => {
           const granted = summaries?.outgoing.some(item => item.friend_id === partner.id);

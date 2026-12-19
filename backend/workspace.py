@@ -10,11 +10,13 @@ from . import agent
 from . import contracts as c
 from . import sandbox
 from . import store as db
+from . import tool_packs
 from .chat import model_events, sse, system_prompt
 from .references import model_message, reference_context, reference_images
 
 router = APIRouter()
 logger = getLogger(__name__)
+RENAME_CONVERSATION = "rename_conversation"
 
 
 @router.get("/partners")
@@ -26,13 +28,18 @@ def partners(request: Request):
 @router.post("/partners")
 def create_partner(request: Request, body: c.Partner):
     with request.app.state.store.transaction() as tx:
-        return db.add(tx, db.partners, **body.model_dump())
+        values = body.model_dump()
+        values["avatar_url"] = body.avatar_url or ""
+        return db.add(tx, db.partners, **values)
 
 
 @router.patch("/partners/{partner_id}")
 def edit_partner(request: Request, partner_id: str, body: c.PartnerPatch):
+    values = body.model_dump(exclude_none=True)
+    if "avatar_url" in body.model_fields_set:
+        values["avatar_url"] = body.avatar_url or ""
     with request.app.state.store.transaction() as tx:
-        return db.change(tx, db.partners, partner_id, **body.model_dump(exclude_none=True))
+        return db.change(tx, db.partners, partner_id, **values)
 
 
 @router.get("/partners/{partner_id}/topics")
@@ -46,14 +53,89 @@ def create_topic(request: Request, partner_id: str, body: c.Named):
     with request.app.state.store.transaction() as tx:
         db.get(tx, db.partners, partner_id)
         topic = db.add(tx, db.topics, partner_id=partner_id, title=body.title)
-        conversation = db.add(tx, db.conversations, topic_id=topic["id"], title="新对话")
-        message = db.add(
-            tx, db.messages, conversation_id=conversation["id"], role="assistant",
-            content="要不要先给这个主题建一张知识图谱？有想优先学的内容，可以直接跟我说。",
-            created_at=db.now(),
-        )
-        return {"topic": db.get(tx, db.topics, topic["id"]), "conversation": conversation,
-                "message": db.with_attachments(tx, message)}
+        conversation = db.add(tx, db.conversations, topic_id=topic["id"], title=db.DEFAULT_CONVERSATION_TITLE,
+                              title_is_manual=False)
+        return {"topic": db.get(tx, db.topics, topic["id"]), "conversation": conversation}
+
+
+@router.delete("/partners/{partner_id}", status_code=204)
+def delete_partner(request: Request, partner_id: str):
+    store = request.app.state.store
+    with store.transaction() as tx:
+        db.get(tx, db.partners, partner_id)
+        topic_ids = [row["id"] for row in db.rows(tx, db.topics, db.topics.c.partner_id == partner_id)]
+        conversation_ids = []
+        node_ids = []
+        file_rows = []
+        for topic_id in topic_ids:
+            conversation_ids.extend(row["id"] for row in db.rows(tx, db.conversations, db.conversations.c.topic_id == topic_id))
+            node_ids.extend(row["id"] for row in db.rows(tx, db.nodes, db.nodes.c.topic_id == topic_id))
+        if conversation_ids:
+            file_rows.extend(db.rows(tx, db.files, db.files.c.conversation_id.in_(conversation_ids)))
+            file_rows.extend(db.rows(tx, db.files, db.files.c.message_id.in_(
+                db.select(db.messages.c.id).where(db.messages.c.conversation_id.in_(conversation_ids))
+            )))
+            tx.execute(db.files.delete().where(db.files.c.conversation_id.in_(conversation_ids)))
+            tx.execute(db.messages.delete().where(db.messages.c.conversation_id.in_(conversation_ids)))
+            tx.execute(db.conversations.delete().where(db.conversations.c.id.in_(conversation_ids)))
+        if topic_ids:
+            file_rows.extend(db.rows(tx, db.files, db.files.c.topic_id.in_(topic_ids)))
+            tx.execute(db.files.delete().where(db.files.c.topic_id.in_(topic_ids)))
+            tx.execute(db.notes.delete().where(db.notes.c.topic_id.in_(topic_ids)))
+            tx.execute(db.routes.delete().where(db.routes.c.topic_id.in_(topic_ids)))
+            tx.execute(db.edges.delete().where(db.edges.c.topic_id.in_(topic_ids)))
+            if node_ids:
+                tx.execute(db.edges.delete().where(
+                    db.edges.c.source_node_id.in_(node_ids) | db.edges.c.target_node_id.in_(node_ids)
+                ))
+                tx.execute(db.nodes.delete().where(db.nodes.c.id.in_(node_ids)))
+            tx.execute(db.graphs.delete().where(db.graphs.c.topic_id.in_(topic_ids)))
+            tx.execute(db.sidebar_pins.delete().where(
+                (db.sidebar_pins.c.item_type == "topic") & db.sidebar_pins.c.item_id.in_(topic_ids)
+            ))
+            tx.execute(db.sidebar_pins.delete().where(
+                (db.sidebar_pins.c.item_type == "conversation") & db.sidebar_pins.c.item_id.in_(conversation_ids)
+            ))
+            tx.execute(db.topics.delete().where(db.topics.c.id.in_(topic_ids)))
+        tx.execute(db.memories.delete().where(db.memories.c.partner_id == partner_id))
+        tx.execute(db.summary_links.delete().where(db.summary_links.c.partner_id == partner_id))
+        tx.execute(db.partners.delete().where(db.partners.c.id == partner_id))
+    for file in {item["storage_path"] for item in file_rows}:
+        (store.files / file).unlink(missing_ok=True)
+
+
+@router.get("/sidebar-pins")
+def sidebar_pins(request: Request):
+    with request.app.state.store.transaction() as tx:
+        pins = db.rows(tx, db.sidebar_pins)
+    return {
+        "topics": [item["item_id"] for item in pins if item["item_type"] == "topic"],
+        "conversations": [item["item_id"] for item in pins if item["item_type"] == "conversation"],
+    }
+
+
+@router.put("/sidebar-pins/{item_type}/{item_id}", status_code=204)
+def pin_sidebar_item(request: Request, item_type: str, item_id: str):
+    with request.app.state.store.transaction() as tx:
+        table = {"topic": db.topics, "conversation": db.conversations}.get(item_type)
+        if table is None:
+            raise HTTPException(404, "找不到这条记录")
+        db.get(tx, table, item_id)
+        exists = tx.execute(db.select(db.sidebar_pins.c.item_id).where(
+            db.sidebar_pins.c.item_type == item_type, db.sidebar_pins.c.item_id == item_id
+        )).first()
+        if not exists:
+            tx.execute(db.sidebar_pins.insert().values(item_type=item_type, item_id=item_id))
+
+
+@router.delete("/sidebar-pins/{item_type}/{item_id}", status_code=204)
+def unpin_sidebar_item(request: Request, item_type: str, item_id: str):
+    with request.app.state.store.transaction() as tx:
+        if item_type not in {"topic", "conversation"}:
+            raise HTTPException(404, "找不到这条记录")
+        tx.execute(db.sidebar_pins.delete().where(
+            db.sidebar_pins.c.item_type == item_type, db.sidebar_pins.c.item_id == item_id
+        ))
 
 
 @router.get("/topics/{topic_id}")
@@ -66,11 +148,44 @@ def topic(request: Request, topic_id: str):
 def edit_topic(request: Request, topic_id: str, body: c.TopicPatch):
     with request.app.state.store.transaction() as tx:
         values = body.model_dump(exclude_unset=True)
+        pack_ids = values.pop("pack_ids", None)
+        if pack_ids is not None:
+            tx.exec_driver_sql("BEGIN IMMEDIATE")
         if values.get("active_route_id"):
             db.get(tx, db.routes, values["active_route_id"], db.routes.c.topic_id == topic_id)
         if values.get("title") is None:
             values.pop("title", None)
-        return db.change(tx, db.topics, topic_id, **values)
+        record = db.change(tx, db.topics, topic_id, **values)
+        if pack_ids is not None:
+            tool_packs.replace_enabled(tx, topic_id, pack_ids)
+        return record
+
+
+@router.get("/tool-packs")
+def pack_catalog():
+    return tool_packs.catalog()
+
+
+@router.get("/topics/{topic_id}/tool-packs")
+def topic_packs(request: Request, topic_id: str):
+    with request.app.state.store.transaction() as tx:
+        db.get(tx, db.topics, topic_id)
+        return {"pack_ids": tool_packs.enabled_ids(tx, topic_id)}
+
+
+@router.put("/topics/{topic_id}/tool-packs")
+def set_topic_packs(request: Request, topic_id: str, body: tool_packs.EnabledPacks):
+    with request.app.state.store.transaction() as tx:
+        db.get(tx, db.topics, topic_id)
+        return {"pack_ids": tool_packs.replace_enabled(tx, topic_id, body.pack_ids)}
+
+
+@router.get("/topics/{topic_id}/tool-packs/{pack_id}/materials")
+def topic_pack_materials(request: Request, topic_id: str, pack_id: str):
+    with request.app.state.store.transaction() as tx:
+        db.get(tx, db.topics, topic_id)
+        tool_packs.require_enabled(tx, topic_id, pack_id)
+        return tool_packs.materials(tx, topic_id, pack_id)
 
 
 @router.get("/topics/{topic_id}/conversations")
@@ -80,10 +195,17 @@ def conversations(request: Request, topic_id: str):
 
 
 @router.post("/topics/{topic_id}/conversations")
-def create_conversation(request: Request, topic_id: str, body: c.Named):
+def create_conversation(request: Request, topic_id: str, body: c.ConversationCreate):
     with request.app.state.store.transaction() as tx:
         db.get(tx, db.topics, topic_id)
-        return db.add(tx, db.conversations, topic_id=topic_id, title=body.title)
+        return db.add(tx, db.conversations, topic_id=topic_id, title=body.title or db.DEFAULT_CONVERSATION_TITLE,
+                      title_is_manual=body.title is not None)
+
+
+@router.patch("/conversations/{conversation_id}")
+def rename_conversation(request: Request, conversation_id: str, body: c.ConversationRename):
+    with request.app.state.store.transaction() as tx:
+        return db.change(tx, db.conversations, conversation_id, title=body.title, title_is_manual=True)
 
 
 def message_history(tx, conversation_id):
@@ -123,6 +245,7 @@ def send_message(request: Request, conversation_id: str, body: c.SendMessage):
     async def reply():
         generated = []
         saved = False
+        proposed_title = None
         try:
             history = await run_in_threadpool(
                 lambda: [model_message(store, message, chat_files) for message in records]
@@ -130,31 +253,80 @@ def send_message(request: Request, conversation_id: str, body: c.SendMessage):
             related = await run_in_threadpool(reference_context, store, available, body.content)
             images = await run_in_threadpool(reference_images, store, available, related)
             with store.transaction() as tx:
-                context = agent.current_context(tx, topic, body.content, related)
+                enabled_packs = tool_packs.enabled_ids(tx, topic["id"])
+                learning_references = tool_packs.learning_context(tx, topic["id"], enabled_packs, body.content)
+                context = agent.current_context(tx, topic, body.content, related, learning_references)
             system = {"role": "system", "content": system_prompt(partner, topic, context)}
+            system["content"] += (
+                "\n使用面向用户的流式文字先简短说明准备做什么，再调用工具。"
+                "工具失败时切换合适工具或直接继续推导，给出能完成的答案。"
+            )
+            definitions = [*tool_packs.definitions(enabled_packs), *agent.definitions(),
+                           sandbox.definition(), sandbox.management_definition()]
+            if "high_school_physics" in enabled_packs:
+                system["content"] += (
+                    "\n物理实验、仿真与绘图优先用匹配的高中物理专用工具。追及、相遇、分段运动和位移—时间图使用 simulate_particle_motion，无需调用代码沙盒。只在专用工具无法完成且确实需要生成文件时才用代码沙盒。物理读数表使用 Markdown。表头、分隔线和每行数据各占一行，表格前后留空行。"
+                    "按工具给出的读数、条件和单位解读；图解标记原样复制，独占一段并放在相应讲解旁。"
+                    "虚拟实验要说清数据来源、方法和适用条件。"
+                )
+            if not conversation["title_is_manual"]:
+                system["content"] += (
+                    f"\n当前对话标题为 {conversation['title']!r}。"
+                    "若标题仍是「新对话」，有实质内容时主动调用 rename_conversation 命名。"
+                    "已命名时，仅在主线明显变化或用户要求改名时调用。标题用用户的语言，简短具体。"
+                    "命名后继续正常回答用户。"
+                )
+                definitions.append(tool_packs.definition(
+                    RENAME_CONVERSATION, c.ConversationRename,
+                    "根据对话主线更新当前对话的标题。首轮有实质内容时主动命名，普通追问沿用上次标题。",
+                ))
+            offered = {item["function"]["name"] for item in definitions}
 
             async def execute(name, arguments):
+                nonlocal proposed_title
+                if name not in offered:
+                    raise ValueError("当前对话无法使用这个工具。")
+                if name == RENAME_CONVERSATION:
+                    proposed_title = c.ConversationRename.model_validate_json(arguments).title
+                    return {"title": proposed_title}
                 if name == "search_web":
                     return await agent.search_web(arguments)
                 if name == sandbox.TOOL:
                     return await run_in_threadpool(sandbox.execute, store, conversation, arguments, generated)
+                if name == sandbox.MANAGE_TOOL:
+                    return await run_in_threadpool(sandbox.manage, store, topic["id"], arguments)
+                if name == tool_packs.MANAGE_TOOL or name in tool_packs.TOOLS:
+                    return await run_in_threadpool(tool_packs.execute, store, topic["id"], name, arguments, generated)
                 return await run_in_threadpool(agent.execute, store, topic, user["id"], name, arguments)
 
-            definitions = [*agent.definitions(), sandbox.definition()]
+            delivered = 0
             async for kind, data in agent.respond(model_events, [system, *images, *history], definitions, execute, sse):
                 if kind == "event":
                     yield data
+                    for file in generated[delivered:]:
+                        if "inline_data" in file:
+                            yield sse("artifact", {"file": db.file_info(file), "data": file["inline_data"]})
+                    delivered = len(generated)
                 else:
                     answer = data
             with store.transaction() as tx:
                 message = db.add(tx, db.messages, conversation_id=conversation_id, role="assistant",
                                  content=answer, created_at=db.now())
+                title_update = None
+                if proposed_title and proposed_title != conversation["title"]:
+                    changed = tx.execute(db.conversations.update().where(
+                        db.conversations.c.id == conversation_id,
+                        db.conversations.c.title_is_manual.is_(False),
+                        db.conversations.c.title == conversation["title"],
+                    ).values(title=proposed_title))
+                    if changed.rowcount:
+                        title_update = {"id": conversation_id, "title": proposed_title}
                 for file in generated:
                     db.add(tx, db.files, topic_id=topic["id"], conversation_id=conversation_id,
-                           message_id=message["id"], storage_path=file["id"], **file)
+                           message_id=message["id"], storage_path=file["id"], **db.file_info(file))
                 result = db.with_attachments(tx, message)
             saved = True
-            yield sse("done", {"message": result})
+            yield sse("done", {"message": result, "conversation_title": title_update})
         except ValueError as error:
             yield sse("error", {"message": str(error)})
         except Exception as error:
@@ -226,6 +398,19 @@ def upload_knowledge(request: Request, topic_id: str, file: UploadFile):
     with store.transaction() as tx:
         db.get(tx, db.topics, topic_id)
         return store_upload(store, tx, topic_id, None, file)
+
+
+@router.get("/topics/{topic_id}/sandbox-scripts")
+def sandbox_scripts(request: Request, topic_id: str):
+    with request.app.state.store.transaction() as tx:
+        db.get(tx, db.topics, topic_id)
+        return sandbox.list_scripts(tx, topic_id)
+
+
+@router.get("/topics/{topic_id}/sandbox-scripts/{script_id}")
+def sandbox_script(request: Request, topic_id: str, script_id: str):
+    with request.app.state.store.transaction() as tx:
+        return sandbox.get_script(tx, topic_id, script_id)
 
 
 @router.post("/conversations/{conversation_id}/files")

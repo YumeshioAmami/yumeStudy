@@ -5,6 +5,7 @@ directories:
   output: build/release
 files:
   - electron/main.cjs
+  - electron/preload.cjs
   - package.json
 extraResources:
   - from: dist

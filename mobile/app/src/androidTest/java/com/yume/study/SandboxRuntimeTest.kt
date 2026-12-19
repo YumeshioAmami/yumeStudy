@@ -1,0 +1,200 @@
+package com.yume.study
+
+import android.content.ContextWrapper
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import fi.iki.elonen.NanoHTTPD
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.ByteArrayInputStream
+import java.nio.file.Files
+import java.util.Base64
+import java.util.UUID
+import java.util.zip.ZipInputStream
+
+@RunWith(AndroidJUnit4::class)
+class SandboxRuntimeTest {
+    @Test
+    fun createsDocxAndPdfFromSelectedInputsAndStartsTheNextRunFresh() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val code = """
+            import json
+            from pathlib import Path
+            from docx import Document
+            from reportlab.pdfgen import canvas
+            from PIL import Image
+            import js
+            assert not hasattr(js, "fetch")
+            manifest = json.loads(Path("inputs.json").read_text())
+            assert [item["name"] for item in manifest] == ["力学.txt"]
+            content = Path(manifest[0]["path"]).read_text()
+            doc = Document()
+            doc.add_paragraph(content)
+            doc.save("output/物理.docx")
+            pdf = canvas.Canvas("output/读数.pdf")
+            pdf.drawString(40, 750, "Velocity 4 m/s")
+            pdf.save()
+            Image.new("RGB", (4, 4), "green").save("output/图.png")
+        """.trimIndent()
+        val request = buildJsonObject {
+            put("code", code)
+            put("inputs", buildJsonArray {
+                add(buildJsonObject {
+                    put("id", "example")
+                    put("name", "力学.txt")
+                    put("path", "input/example.txt")
+                    put("data", Base64.getEncoder().encodeToString("速度为每秒四米".encodeToByteArray()))
+                })
+            })
+        }
+        val files = PhysicsRuntime.execute(context, "run_code", request.toString()).getValue("files").jsonArray
+            .associate { item ->
+                val file = item.jsonObject
+                file.getValue("name").jsonPrimitive.content to Base64.getDecoder().decode(file.getValue("data").jsonPrimitive.content)
+            }
+        assertEquals(setOf("物理.docx", "读数.pdf", "图.png"), files.keys)
+        val pdfFile = Files.createTempFile(context.cacheDir.toPath(), "physics", ".pdf").toFile()
+        try {
+            pdfFile.writeBytes(files.getValue("读数.pdf"))
+            PdfRenderer(ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY)).use { pdf ->
+                assertEquals(1, pdf.pageCount)
+            }
+        } finally {
+            pdfFile.delete()
+        }
+        assertArrayEquals(byteArrayOf(-119, 80, 78, 71), files.getValue("图.png").copyOf(4))
+        val document = ZipInputStream(ByteArrayInputStream(files.getValue("物理.docx"))).use { zip ->
+            generateSequence { zip.nextEntry }.first { it.name == "word/document.xml" }
+            zip.readBytes().decodeToString()
+        }
+        assertTrue(document.contains("速度为每秒四米"))
+
+        val next = buildJsonObject {
+            put("code", "from pathlib import Path\nassert not list(Path('input').iterdir())\nassert not list(Path('output').iterdir())\nPath('output/fresh.txt').write_text('fresh')")
+            put("inputs", buildJsonArray {})
+        }
+        val fresh = PhysicsRuntime.execute(context, "run_code", next.toString()).getValue("files").jsonArray.single().jsonObject
+        assertEquals("fresh.txt", fresh.getValue("name").jsonPrimitive.content)
+    }
+
+    @Test
+    fun reusesSavedScriptInAnotherConversationAndRejectsOtherTopics() = runBlocking {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = Files.createTempDirectory(target.cacheDir.toPath(), "sandbox-conversation").toFile()
+        val preferencesName = UUID.randomUUID().toString()
+        val context = object : ContextWrapper(target) {
+            override fun getFilesDir() = directory
+            override fun getSharedPreferences(name: String, mode: Int) = target.getSharedPreferences(preferencesName, mode)
+        }
+        val allowed = WorkspaceAssetStore.saveGeneratedDocument(context, "速度.txt", "text/plain", "速度为每秒四米".encodeToByteArray())
+        val forbidden = WorkspaceAssetStore.saveGeneratedDocument(context, "私有.txt", "text/plain", "不可读取".encodeToByteArray())
+        val previous = WorkspaceAssetStore.saveGeneratedDocument(context, "旧对话.txt", "text/plain", "另一条对话".encodeToByteArray())
+        val uploaded = WorkspaceAssetStore.saveGeneratedDocument(context, "补充.txt", "text/plain", "用时两秒".encodeToByteArray())
+        val script = """
+            import json
+            from pathlib import Path
+            manifest = json.loads(Path("inputs.json").read_text())
+            assert [item["name"] for item in manifest] == ["速度.txt", "补充.txt"]
+            Path("output/结果.txt").write_text("，".join(Path(item["path"]).read_text() for item in manifest))
+        """.trimIndent()
+        lateinit var scriptId: String
+        lateinit var forbiddenScript: String
+        lateinit var conversationId: String
+        val server = object : NanoHTTPD(0) {
+            override fun serve(session: IHTTPSession): Response {
+                session.headers["content-type"] = "application/json; charset=utf-8"
+                val body = mutableMapOf<String, String>()
+                session.parseBody(body)
+                val request = Json.parseToJsonElement(body.getValue("postData")).jsonObject
+                val messages = request.getValue("messages").jsonArray
+                val last = messages.last().jsonObject
+                val message = if (last.getValue("role").jsonPrimitive.content == "user") {
+                    check(uploaded.assetId in last.getValue("content").jsonPrimitive.content)
+                    buildJsonObject {
+                        put("role", "assistant")
+                        put("tool_calls", buildJsonArray {
+                            listOf(
+                                Triple("run", scriptId, listOf(allowed.assetId, uploaded.assetId)),
+                                Triple("forbidden-file", scriptId, listOf(forbidden.assetId)),
+                                Triple("forbidden-conversation", scriptId, listOf(previous.assetId)),
+                                Triple("forbidden-script", forbiddenScript, listOf(allowed.assetId)),
+                            ).forEach { (id, script, files) ->
+                                add(buildJsonObject {
+                                    put("id", id)
+                                    put("type", "function")
+                                    put("function", buildJsonObject {
+                                        put("name", "run_code")
+                                        put("arguments", buildJsonObject {
+                                            put("script_id", script)
+                                            put("input_file_ids", buildJsonArray { files.forEach { add(JsonPrimitive(it)) } })
+                                        }.toString())
+                                    })
+                                })
+                            }
+                        })
+                    }
+                } else {
+                    val results = messages.takeLast(4).map { it.jsonObject.getValue("content").jsonPrimitive.content }
+                    val files = Json.parseToJsonElement(results[0]).jsonObject.getValue("files").jsonArray
+                    val link = files.single().jsonObject.getValue("markdown").jsonPrimitive.content
+                    buildJsonObject { put("content", "执行完毕。\n\n$link\n\n" + results.drop(1).joinToString("\n")) }
+                }
+                val response = buildJsonObject {
+                    put("choices", buildJsonArray { add(buildJsonObject { put("message", message) }) })
+                }
+                return newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", response.toString())
+            }
+        }
+        server.start()
+        try {
+            StudyRepository(context).use { repository ->
+                repository.saveModelConfiguration(ModelConfiguration("http://127.0.0.1:${server.listeningPort}/v1", "mock", ""))
+                repository.savePartner(null, "脚本验证")
+                val partnerId = repository.partners().single().id
+                repository.saveTopic(partnerId, null, "力学", emptySet())
+                repository.saveTopic(partnerId, null, "光学", emptySet())
+                val topics = repository.partners().single().topics.associateBy { it.name }
+                val current = topics.getValue("力学")
+                val other = topics.getValue("光学")
+                repository.addKnowledgeFile(current.id, allowed.assetId, allowed.assetId, allowed.name, allowed.mime)
+                repository.addKnowledgeFile(other.id, forbidden.assetId, forbidden.assetId, forbidden.name, forbidden.mime)
+                repository.appendMessage(checkNotNull(current.selectedConversationId), "", listOf(previous))
+                scriptId = repository.saveScript(current.id, null, "复制读数", "输出读数", "选择速度资料", script)
+                forbiddenScript = repository.saveScript(other.id, null, "其他主题", "其他主题", "", script)
+                repository.newConversation(current.id)
+                conversationId = checkNotNull(repository.partners().single().topics.single { it.id == current.id }.selectedConversationId)
+                assertNotEquals(current.selectedConversationId, conversationId)
+            }
+            StudyRepository(context).use { repository ->
+                repository.appendMessage(conversationId, "", listOf(uploaded))
+                val reply = repository.generateAssistant(conversationId)
+                assertEquals(2, Regex("输入文件不属于当前主题或对话").findAll(reply.content).count())
+                assertTrue(reply.content.contains("脚本不属于当前主题"))
+                val attachment = reply.attachments.single()
+                assertEquals("结果.txt", attachment.name)
+                assertTrue(reply.content.contains("[打开文件](/api/v1/files/${attachment.id}/content)"))
+                assertEquals("速度为每秒四米，用时两秒", checkNotNull(repository.attachmentFile(attachment)).readText())
+                val messages = repository.messages(conversationId)
+                assertEquals("", messages.first().content)
+                assertEquals(uploaded.assetId, messages.first().attachments.single().id)
+                assertEquals(reply, messages.last())
+            }
+        } finally {
+            server.stop()
+            target.deleteSharedPreferences(preferencesName)
+            directory.deleteRecursively()
+        }
+    }
+}
