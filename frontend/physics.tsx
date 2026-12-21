@@ -1,17 +1,23 @@
 import { useEffect, useState } from 'react';
 import type { Attachment } from './api';
 import { base } from './api';
+import { MathSpatialView, type SpatialFigure } from './math-spatial';
+import { Exam408Figure, exam408Type, type Exam408Data } from './exam-408';
+import { DrawingFigure, drawingType, type DrawingData } from './drawing';
 import './physics.css';
 
 export const physicsType = 'application/vnd.yumestudy.physics+json';
+export const mathType = 'application/vnd.yumestudy.math+json';
 
 type Point = [number, number];
 type Curve = { label: string; points: Point[] };
-type PlotData = { x: string; y: string; curves: Curve[]; equal_axes: boolean };
+type Marker = { label: string; x: number; y: number; open?: boolean };
+type PlotData = { x: string; y: string; curves: Curve[]; equal_axes: boolean; markers?: Marker[];
+  vertical_lines?: number[]; discrete?: boolean; title?: string; regions?: Curve[]; arrows?: Curve[]; stems?: boolean };
 type Reading = { label: string; value: number; unit: string };
 export type PhysicsData = {
   title: string; readings: Reading[]; plots: PlotData[]; equations: string[]; note: string;
-  columns: string[]; rows: (number | string | null)[][]; scene?: SceneData;
+  columns: string[]; rows: (number | string | null)[][]; scene?: SceneData; spatial_figure?: SpatialFigure;
 };
 type ParticleFrame = { name: string; x_m: number; y_m: number };
 type SceneFrame = { [key: string]: unknown; time_s?: number; particles?: ParticleFrame[] };
@@ -31,7 +37,7 @@ function bounds(values: number[]) {
 
 function PhysicsPlot({ plot }: { plot: PlotData }) {
   const curves = plot.curves.filter(curve => curve.points.length);
-  const choices = curves.filter(curve => curve.points.length > 1);
+  const choices = curves.filter(curve => curve.points.length > 1 && !plot.stems);
   const [series, setSeries] = useState(0);
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -44,7 +50,9 @@ function PhysicsPlot({ plot }: { plot: PlotData }) {
     const timer = window.setTimeout(() => setIndex(current => Math.min(last, current + Math.max(1, Math.floor(last / 120)))), 40);
     return () => window.clearTimeout(timer);
   }, [index, last, playing]);
-  const points = curves.flatMap(curve => curve.points);
+  const points = [...curves, ...(plot.regions ?? []), ...(plot.arrows ?? [])].flatMap(curve => curve.points);
+  points.push(...(plot.markers ?? []).map(({ x, y }): Point => [x, y]));
+  if (plot.stems) points.push([points[0]?.[0] ?? 0, 0]);
   let [minX, maxX] = bounds(points.map(point => point[0]));
   let [minY, maxY] = bounds(points.map(point => point[1]));
   if (plot.equal_axes) {
@@ -55,10 +63,18 @@ function PhysicsPlot({ plot }: { plot: PlotData }) {
   }
   const x = (value: number) => left + (value - minX) / (maxX - minX) * (right - left);
   const y = (value: number) => bottom - (value - minY) / (maxY - minY) * (bottom - top);
-  const labels = [...new Set(curves.map(curve => curve.label))];
+  const labels = [...new Set([...curves, ...(plot.regions ?? []), ...(plot.arrows ?? [])].map(curve => curve.label))];
   const color = (name: string) => colors[labels.indexOf(name) % colors.length];
+  const markerGroups = new Map<string, { x: number; y: number; open?: boolean; labels: string[] }>();
+  for (const marker of plot.markers ?? []) {
+    const key = [marker.x, marker.y, !!marker.open].join(',');
+    const group = markerGroups.get(key);
+    if (group) group.labels.push(marker.label);
+    else markerGroups.set(key, { ...marker, labels: [marker.label] });
+  }
   return <>
-    <svg className="physics-chart" viewBox="0 0 420 205" role="img" aria-label={plot.y + ' 对 ' + plot.x}
+    {plot.title && <div className="math-chart-title">{plot.title}</div>}
+    <svg className="physics-chart" viewBox="0 0 420 205" role="img" aria-label={plot.title || plot.y + ' 对 ' + plot.x}
       onClick={event => {
         const transform = event.currentTarget.getScreenCTM();
         if (!transform || !currentCurve) return;
@@ -81,17 +97,55 @@ function PhysicsPlot({ plot }: { plot: PlotData }) {
         </g>;
       })}
       <text x={right} y="198" textAnchor="end">{plot.x}</text>
-      {curves.map((curve, i) => curve.points.length > 1
+      {plot.markers && minX <= 0 && maxX >= 0 &&
+        <path className="math-axis" d={`M ${x(0)} ${top} V ${bottom}`} />}
+      {plot.markers && minY <= 0 && maxY >= 0 &&
+        <path className="math-axis" d={`M ${left} ${y(0)} H ${right}`} />}
+      {plot.regions?.map((region, i) => <polygon className="math-chart-region" key={i}
+        fill={color(region.label)} points={region.points.map(([a, b]) => x(a) + ',' + y(b)).join(' ')}>
+        <title>{region.label}</title>
+      </polygon>)}
+      {plot.vertical_lines?.filter(value => minX <= value && value <= maxX).map(value =>
+        <path key={value} className="math-axis math-asymptote" d={['M', x(value), top, 'V', bottom].join(' ')}>
+          <title>渐近线 x = {format(value)}</title>
+        </path>)}
+      {curves.map((curve, i) => curve.points.length > 1 && !plot.discrete && !plot.stems
         ? <polyline key={i} fill="none" stroke={color(curve.label)} strokeWidth="1.7"
             points={curve.points.map(([a, b]) => x(a) + ',' + y(b)).join(' ')} />
-        : <circle key={i} fill={color(curve.label)} r="3" cx={x(curve.points[0][0])} cy={y(curve.points[0][1])} />)}
-      {currentPoint && <circle className="physics-cursor" r="4.1" cx={x(currentPoint[0])} cy={y(currentPoint[1])} />}
+        : <g key={i}>{curve.points.map(([a, b], j) => <g key={j}>
+            {plot.stems && <line x1={x(a)} x2={x(a)} y1={y(0)} y2={y(b)} stroke={color(curve.label)} strokeWidth="2" />}
+            <circle fill={color(curve.label)} r="3" cx={x(a)} cy={y(b)}><title>{format(a)}，{format(b)}</title></circle>
+          </g>)}</g>)}
+      {plot.arrows?.map(({ label, points }, i) => {
+        const [[a, b], [c, d]] = points;
+        const ax = x(a), ay = y(b), bx = x(c), by = y(d);
+        const angle = Math.atan2(by - ay, bx - ax) * 180 / Math.PI;
+        return <g className="math-chart-arrow" key={i} fill={color(label)} stroke={color(label)}>
+          <title>{label}</title>
+          <line x1={ax} y1={ay} x2={bx} y2={by} strokeWidth="1.6" />
+          {Math.hypot(bx - ax, by - ay) > 1 && <path d="M 0 0 L -7 -3 L -7 3 Z" transform={`translate(${bx} ${by}) rotate(${angle})`} />}
+        </g>;
+      })}
+      {currentPoint && !plot.stems && <circle className="physics-cursor" r="4.1" cx={x(currentPoint[0])} cy={y(currentPoint[1])} />}
+      {[...markerGroups.entries()].map(([key, marker], i) => <g className="math-marker" data-open={marker.open || undefined} key={key}>
+        <title>{marker.labels.join('、')}（{format(marker.x)}, {format(marker.y)}）</title>
+        <circle r="6.7" cx={x(marker.x)} cy={y(marker.y)} />
+        <text x={x(marker.x)} y={y(marker.y)} dominantBaseline="central" textAnchor="middle">{i + 1}</text>
+      </g>)}
     </svg>
+    {plot.title && labels.length > 0 && <ul className="math-spatial-legend" aria-label="图例">
+      {labels.map(label => <li key={label}><span style={{ background: color(label) }} />{label}</li>)}
+    </ul>}
+    {markerGroups.size > 0 && <ol className="math-markers" aria-label="图中关键点">
+      {[...markerGroups.entries()].map(([key, marker]) => <li key={key}>
+        {marker.labels.join('、')}（{format(marker.x)}, {format(marker.y)}）
+      </li>)}
+    </ol>}
     {choices.length > 0 && currentPoint && <div className="physics-query">
       {choices.length <= 20 && choices.length > 1 && <select aria-label="读数曲线" value={series} onChange={event => {
         setSeries(Number(event.target.value)); setIndex(0); setPlaying(false);
       }}>{choices.map((curve, i) => <option key={i} value={i}>{curve.label}</option>)}</select>}
-      {last >= 12 && <button type="button" onClick={() => {
+      {!plot.markers && last >= 12 && <button type="button" onClick={() => {
         if (!playing && index >= last) setIndex(0);
         setPlaying(!playing);
       }}>{playing ? '暂停' : '播放'}</button>}
@@ -225,19 +279,27 @@ function PhysicsScene({ scene }: { scene: SceneData }) {
 
 export function PhysicsResult({ data }: { data: PhysicsData }) {
   const [plot, setPlot] = useState(0);
-  const [view, setView] = useState<'scene'|'plot'>(data.scene ? 'scene' : 'plot');
+  const [view, setView] = useState<'scene'|'plot'|'spatial'>(data.scene ? 'scene' : 'plot');
+  const spatial = data.spatial_figure;
   return <section className="physics-card" aria-label={data.title}>
     <header>
       <strong>{data.title}</strong>
+      {spatial && <div className="physics-view-switch" aria-label="空间模型视图">
+        <button type="button" aria-pressed={view !== 'spatial'} onClick={() => setView('plot')}>2D</button>
+        <button type="button" aria-pressed={view === 'spatial'} onClick={() => setView('spatial')}>3D</button>
+      </div>}
       {data.scene && data.plots.length > 0 && <div className="physics-view-switch">
         <button type="button" aria-pressed={view==='scene'} onClick={() => setView('scene')}>动态示意</button>
         <button type="button" aria-pressed={view==='plot'} onClick={() => setView('plot')}>曲线</button>
       </div>}
-      {data.plots.length > 1 && <select aria-label="选择图表" value={plot} onChange={event => setPlot(Number(event.target.value))}>
-        {data.plots.map((entry, index) => <option value={index} key={index}>{entry.y} · {entry.x}</option>)}
+      {data.plots.length > 1 && view !== 'spatial' && <select aria-label="选择图表" value={plot} onChange={event => setPlot(Number(event.target.value))}>
+        {data.plots.map((entry, index) => <option value={index} key={index}>{entry.title || `${entry.y} · ${entry.x}`}</option>)}
       </select>}
     </header>
-    {view==='scene' && data.scene ? <PhysicsScene key={data.title} scene={data.scene} /> : data.plots[plot] && <PhysicsPlot key={plot} plot={data.plots[plot]} />}
+    {spatial && <div hidden={view !== 'spatial'}><MathSpatialView figure={spatial} /></div>}
+    {!(spatial && view === 'spatial') &&
+      (view === 'scene' && data.scene ? <PhysicsScene key={data.title} scene={data.scene} />
+        : data.plots[plot] && <PhysicsPlot key={plot} plot={data.plots[plot]} />)}
     {!!data.readings.length && <ul className="physics-readings">
       {data.readings.slice(0, 4).map(({ label, value, unit }, index) =>
         <li key={index}><span>{label}</span><strong>{format(value)} {unit}</strong></li>)}
@@ -260,8 +322,8 @@ export function PhysicsResult({ data }: { data: PhysicsData }) {
 }
 
 export function Physics({ file, inlineData }: { file: Attachment; inlineData?: unknown }) {
-  const direct = inlineData as PhysicsData | undefined;
-  const [downloaded, setDownloaded] = useState<PhysicsData>();
+  const direct = inlineData as PhysicsData | Exam408Data | DrawingData | undefined;
+  const [downloaded, setDownloaded] = useState<PhysicsData | Exam408Data | DrawingData>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (direct) return;
@@ -274,6 +336,10 @@ export function Physics({ file, inlineData }: { file: Attachment; inlineData?: u
     return () => controller.abort();
   }, [direct, file.id]);
   const data = direct ?? downloaded;
-  if (data) return <PhysicsResult data={data} />;
-  return <p className="secondary" role="status">{failed ? '物理图解加载失败' : '正在加载物理图解…'}</p>;
+  if (data && file.mime_type === drawingType) return <DrawingFigure data={data as DrawingData} />;
+  if (data) return file.mime_type === exam408Type ? <Exam408Figure data={data as Exam408Data} /> :
+    <PhysicsResult data={data as PhysicsData} />;
+  const label = file.mime_type === drawingType ? '学习图解' :
+    file.mime_type === exam408Type ? '408 图解' : file.mime_type === mathType ? '数学图解' : '物理图解';
+  return <p className="secondary" role="status">{failed ? label + '加载失败' : '正在加载' + label + '…'}</p>;
 }

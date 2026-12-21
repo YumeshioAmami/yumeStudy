@@ -6,6 +6,13 @@ if exist "%~dp0yumeStudy.exe" (
     exit /b
 )
 
+for %%P in (general-tools exam-408-coverage exam-408-full exam-408 exam-math-complete exam-math-figures exam-math math-spatial math-full math-trial) do (
+    if exist "%~dp0build\%%P\build\release\win-unpacked\yumeStudy.exe" (
+        start "" /d "%~dp0build\%%P\build\release\win-unpacked" "%~dp0build\%%P\build\release\win-unpacked\yumeStudy.exe" %*
+        exit /b
+    )
+)
+
 if exist "%~dp0build\release\win-unpacked\yumeStudy.exe" (
     rem Serve the current local frontend build from the unpacked app.
     if exist "%~dp0dist\index.html" (

@@ -39,7 +39,7 @@ def definition():
         "description": "在隔离环境运行 Python。传入临时代码 code 或当前主题的 script_id，二选一。"
                        "用 input_file_ids 选文件。工作目录的 inputs.json 按传入顺序列出输入的 id、name、path，"
                        "可用 path 读取 input/ 下的文件。将 DOCX、PDF、图片、GIF、MP4 等产物写到 output/。"
-                       "正文可使用返回的 Markdown 或链接。附带 python-docx、ReportLab、Pillow。",
+                       "只需计算结果时可以 print，工具会返回 stdout。正文可使用返回的 Markdown。附带 python-docx、ReportLab、Pillow。",
         "parameters": Script.model_json_schema(),
     }}
 
@@ -132,7 +132,7 @@ def execute(store, conversation, arguments, outputs):
         code = work / "script.py"
         code.write_text(source_code, encoding="utf-8")
         try:
-            run(python, work, code)
+            logs = run(python, work, code)
         except OSError as error:
             raise ValueError("无法启动 Windows AppContainer 沙盒。") from error
         output = work / "output"
@@ -155,6 +155,6 @@ def execute(store, conversation, arguments, outputs):
             url = f"/api/v1/files/{file_id}/content"
             markup = f"![生成图解]({url})" if metadata["mime_type"].startswith("image/") else f"[打开文件]({url})"
             files.append({**metadata, "markdown": markup})
-        if not files:
-            raise ValueError("代码没有在 output/ 下生成可交付文件。")
-        return {"files": files}
+        if not files and not logs:
+            raise ValueError("代码没有打印结果或在 output/ 下生成可交付文件。")
+        return {"files": files, **logs}

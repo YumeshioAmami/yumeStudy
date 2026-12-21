@@ -8,12 +8,16 @@ import 'katex/dist/katex.min.css';
 import { imageParagraph, chatMarkdown } from './chat-markdown';
 import { Kinematics, kinematicsType } from './kinematics';
 import { PhysicsResult, type PhysicsData } from './physics';
+import { Exam408Figure, exam408Type, type Exam408Data } from './exam-408';
+import { DrawingFigure, drawingType, type DrawingData } from './drawing';
 
 type Figure = { id: string; name: string; mime_type: string; data: unknown };
 type Payload = { markdown: string; figures?: Figure[] };
 
 function renderFigure(figure: Figure) {
   if (!figure.data) return <p className="missing-figure">{figure.name}</p>;
+  if (figure.mime_type === drawingType) return <DrawingFigure data={figure.data as DrawingData} />;
+  if (figure.mime_type === exam408Type) return <Exam408Figure data={figure.data as Exam408Data} />;
   return figure.mime_type === kinematicsType
     ? <Kinematics file={figure} inlineData={figure.data} />
     : <PhysicsResult data={figure.data as PhysicsData} />;

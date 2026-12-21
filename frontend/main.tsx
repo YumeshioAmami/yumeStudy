@@ -14,7 +14,9 @@ import { SyncView } from './sync';
 import { TopicSettings } from './tool-packs';
 import { Animation } from './animation';
 import { Kinematics, kinematicsType } from './kinematics';
-import { Physics, physicsType } from './physics';
+import { Physics, mathType, physicsType } from './physics';
+import { exam408Type } from './exam-408';
+import { drawingType } from './drawing';
 import { imageParagraph, chatMarkdown } from './chat-markdown';
 import { WorkspacePanels, panelNames } from './workspace';
 import type { PanelName } from './workspace';
@@ -90,7 +92,7 @@ function ChatParagraph({ node, children }: { node?: Element; children?: ReactNod
   const { figures, inlineData } = useContext(ChatFigures);
   const figure = figures.get(imageParagraph(node) ?? '');
   if (!figure) return <p>{children}</p>;
-  const RenderFigure = figure.mime_type === physicsType ? Physics : Kinematics;
+  const RenderFigure = figure.mime_type === kinematicsType ? Kinematics : Physics;
   return <RenderFigure key={figure.id} file={figure} inlineData={inlineData.get(figure.id)} />;
 }
 
@@ -98,7 +100,8 @@ function ChatMessage({ message, pending }: { message: Message; pending?: InlineA
   const videoUrls = new Set(message.attachments.filter(file => file.mime_type === 'video/mp4').map(fileUrl));
   const animationUrls = new Set(message.attachments.filter(file => file.mime_type === 'image/gif').map(fileUrl));
   const figures = new Map(message.role === 'assistant' ? message.attachments
-    .filter(file => file.mime_type === kinematicsType || file.mime_type === physicsType).map(file => [fileUrl(file), file]) : []);
+    .filter(file => [kinematicsType, physicsType, mathType, exam408Type, drawingType].includes(file.mime_type))
+    .map(file => [fileUrl(file), file]) : []);
   const inlineData = new Map(pending?.map(result => [result.file.id, result.data]));
 
   function placeFigures() {

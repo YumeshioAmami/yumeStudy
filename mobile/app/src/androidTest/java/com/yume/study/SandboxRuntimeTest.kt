@@ -82,11 +82,12 @@ class SandboxRuntimeTest {
         assertTrue(document.contains("速度为每秒四米"))
 
         val next = buildJsonObject {
-            put("code", "from pathlib import Path\nassert not list(Path('input').iterdir())\nassert not list(Path('output').iterdir())\nPath('output/fresh.txt').write_text('fresh')")
+            put("code", "from pathlib import Path\nassert not list(Path('input').iterdir())\nassert not list(Path('output').iterdir())\nprint('运行正常')")
             put("inputs", buildJsonArray {})
         }
-        val fresh = PhysicsRuntime.execute(context, "run_code", next.toString()).getValue("files").jsonArray.single().jsonObject
-        assertEquals("fresh.txt", fresh.getValue("name").jsonPrimitive.content)
+        val fresh = PhysicsRuntime.execute(context, "run_code", next.toString())
+        assertTrue(fresh.getValue("files").jsonArray.isEmpty())
+        assertEquals("运行正常", fresh.getValue("stdout").jsonPrimitive.content)
     }
 
     @Test
@@ -126,8 +127,8 @@ class SandboxRuntimeTest {
                         put("role", "assistant")
                         put("tool_calls", buildJsonArray {
                             listOf(
-                                Triple("run", scriptId, listOf(allowed.assetId, uploaded.assetId)),
                                 Triple("forbidden-file", scriptId, listOf(forbidden.assetId)),
+                                Triple("run", scriptId, listOf(allowed.assetId, uploaded.assetId)),
                                 Triple("forbidden-conversation", scriptId, listOf(previous.assetId)),
                                 Triple("forbidden-script", forbiddenScript, listOf(allowed.assetId)),
                             ).forEach { (id, script, files) ->
@@ -147,9 +148,9 @@ class SandboxRuntimeTest {
                     }
                 } else {
                     val results = messages.takeLast(4).map { it.jsonObject.getValue("content").jsonPrimitive.content }
-                    val files = Json.parseToJsonElement(results[0]).jsonObject.getValue("files").jsonArray
+                    val files = Json.parseToJsonElement(results[1]).jsonObject.getValue("files").jsonArray
                     val link = files.single().jsonObject.getValue("markdown").jsonPrimitive.content
-                    buildJsonObject { put("content", "执行完毕。\n\n$link\n\n" + results.drop(1).joinToString("\n")) }
+                    buildJsonObject { put("content", "执行完毕。\n\n$link\n\n" + results.filterIndexed { index, _ -> index != 1 }.joinToString("\n")) }
                 }
                 val response = buildJsonObject {
                     put("choices", buildJsonArray { add(buildJsonObject { put("message", message) }) })

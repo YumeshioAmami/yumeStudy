@@ -23,6 +23,43 @@
 .physics-chart text { fill: currentColor; font-size: 10px; }
 .physics-grid { fill: none; stroke: currentColor; stroke-opacity: .16; }
 .physics-cursor { fill: var(--surface); stroke: currentColor; stroke-width: 1.7; }
+.math-axis { fill: none; stroke: currentColor; stroke-opacity: .46; }
+.math-asymptote { stroke-dasharray: 4 3; }
+.math-chart-title { margin-block: .4rem .15rem; font-weight: 600; }
+.math-chart-region { fill-opacity: .24; }
+.math-marker circle { fill: currentColor; stroke: var(--surface); stroke-width: 1; }
+.physics-chart .math-marker text { fill: var(--surface); font-size: 8px; }
+.math-marker[data-open] circle { fill: var(--surface); stroke: currentColor; }
+.physics-chart .math-marker[data-open] text { fill: currentColor; }
+.math-markers { margin-block: .3rem; padding-inline-start: 1.8em; }
+.math-spatial-canvas {
+  display: block;
+  inline-size: 100%;
+  margin-block: .35rem;
+  border-radius: 6px;
+  background: var(--page);
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.math-spatial-canvas:active { cursor: grabbing; }
+.math-spatial-canvas:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.math-spatial-canvas text { font-size: 12px; }
+.math-spatial-axes { stroke-width: 1.5; }
+.math-spatial-axes text { stroke: none; font-weight: 650; }
+.math-spatial-point circle { fill: currentColor; stroke: var(--surface); stroke-width: 1.2; }
+.math-spatial-point text { fill: currentColor; stroke: var(--surface); stroke-width: 3px; paint-order: stroke; }
+.math-spatial-controls { display: flex; align-items: center; justify-content: space-between; gap: .4rem; flex-wrap: wrap; }
+.message .math-spatial-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .65rem;
+  margin: .4rem 0;
+  padding: 0;
+  list-style: none;
+}
+.math-spatial-legend li { display: inline-flex; align-items: center; gap: .3rem; }
+.math-spatial-legend li span { width: .7rem; height: .16rem; border-radius: .2rem; }
 .physics-query button { padding: .1em .4em; font-size: inherit; }
 .physics-query input { flex: 1; min-inline-size: 5rem; padding: 0; }
 .physics-query output { min-inline-size: 8ch; text-align: right; font-variant-numeric: tabular-nums; }

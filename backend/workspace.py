@@ -9,6 +9,7 @@ from starlette.concurrency import run_in_threadpool
 from . import agent
 from . import contracts as c
 from . import sandbox
+from . import study_drawing
 from . import store as db
 from . import tool_packs
 from .chat import model_events, sse, system_prompt
@@ -259,15 +260,32 @@ def send_message(request: Request, conversation_id: str, body: c.SendMessage):
             system = {"role": "system", "content": system_prompt(partner, topic, context)}
             system["content"] += (
                 "\n使用面向用户的流式文字先简短说明准备做什么，再调用工具。"
-                "工具失败时切换合适工具或直接继续推导，给出能完成的答案。"
+                "代码沙盒报错时可据错误信息修正后重试；其他工具失败时切换合适工具或继续推导。"
             )
             definitions = [*tool_packs.definitions(enabled_packs), *agent.definitions(),
-                           sandbox.definition(), sandbox.management_definition()]
+                           sandbox.definition(), sandbox.management_definition(), study_drawing.definition()]
             if "high_school_physics" in enabled_packs:
                 system["content"] += (
                     "\n物理实验、仿真与绘图优先用匹配的高中物理专用工具。追及、相遇、分段运动和位移—时间图使用 simulate_particle_motion，无需调用代码沙盒。只在专用工具无法完成且确实需要生成文件时才用代码沙盒。物理读数表使用 Markdown。表头、分隔线和每行数据各占一行，表格前后留空行。"
                     "按工具给出的读数、条件和单位解读；图解标记原样复制，独占一段并放在相应讲解旁。"
                     "虚拟实验要说清数据来源、方法和适用条件。"
+                )
+            if "high_school_math" in enabled_packs:
+                system["content"] += (
+                    "\n数学图像和指定点读数使用 math_function_plot。实数方程、不等式用 math_equations，导数和最值用 math_derivative。"
+                    "沿用对话中的条件，按本轮要求更新参数并重新调用。"
+                    "将工具返回的图解标记原样放在对应讲解旁，独占一段。"
+                )
+            if "postgraduate_math" in enabled_packs:
+                system["content"] += (
+                    "\n考研数学题使用适用的 exam_math_ 工具核对，按数一、数二、数三的范围组织讲解。"
+                    "解答题说明定理、参数和端点条件。追问改参后重新调用。"
+                    "将工具返回的图解标记原样放在对应讲解旁，独占一段。"
+                )
+            if "postgraduate_408" in enabled_packs:
+                system["content"] += (
+                    "\n408 计算与状态推演优先使用匹配的 exam_408_ 工具。按题面给出前提、关键步骤和结论。"
+                    "将 408 图解标记原样放在对应步骤旁，独占一段。"
                 )
             if not conversation["title_is_manual"]:
                 system["content"] += (
@@ -291,6 +309,9 @@ def send_message(request: Request, conversation_id: str, body: c.SendMessage):
                     return {"title": proposed_title}
                 if name == "search_web":
                     return await agent.search_web(arguments)
+                if name == study_drawing.TOOL:
+                    result = study_drawing.execute(study_drawing.Drawing.model_validate_json(arguments))
+                    return await run_in_threadpool(tool_packs.save_result, store, result, generated)
                 if name == sandbox.TOOL:
                     return await run_in_threadpool(sandbox.execute, store, conversation, arguments, generated)
                 if name == sandbox.MANAGE_TOOL:

@@ -8,14 +8,11 @@ from sqlalchemy.dialects.sqlite import insert
 
 from . import store as db
 from .contracts import ToolResult
-from .pack_high_school_physics import PACK as HIGH_SCHOOL_PHYSICS
+from .pack_catalog import PACKS, TOOLS
+from .study_408_figures import EXAM_408_MIME
+from .study_drawing import MIME as DRAWING_MIME
+from .study_math_output import MATH_MIME
 
-PACKS = {"high_school_physics": HIGH_SCHOOL_PHYSICS}
-TOOLS = {
-    tool_id: (pack_id, tool)
-    for pack_id, pack in PACKS.items()
-    for tool_id, tool in pack["tools"].items()
-}
 MANAGE_TOOL = "manage_learning_materials"
 MaterialKind = Literal["configuration", "workflow"]
 NonBlank = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
@@ -207,6 +204,10 @@ def execute(store, topic_id, name, arguments, outputs):
     with store.transaction() as tx:
         require_enabled(tx, topic_id, pack_id)
     result = function(schema.model_validate_json(arguments))
+    return save_result(store, result, outputs)
+
+
+def save_result(store, result, outputs):
     if not isinstance(result, ToolResult):
         return result
     if artifact := result.artifact:
@@ -219,5 +220,6 @@ def execute(store, topic_id, name, arguments, outputs):
             raise
         outputs.append({"id": identifier, "name": artifact.name, "mime_type": artifact.mime_type,
                         "inline_data": artifact.data})
-        return {**result.summary, "inline_markdown": f"![物理图解](/api/v1/files/{identifier}/content)"}
+        label = {MATH_MIME: "数学图解", EXAM_408_MIME: "408 图解", DRAWING_MIME: "学习图解"}.get(artifact.mime_type, "物理图解")
+        return {**result.summary, "inline_markdown": f"![{label}](/api/v1/files/{identifier}/content)"}
     return result.summary

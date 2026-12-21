@@ -12,8 +12,8 @@ abstract class BundlePhysics : Exec() {
 val repo = rootProject.layout.projectDirectory.dir("..")
 val bundlePhysics by tasks.registering(BundlePhysics::class) {
     workingDir(repo.asFile)
-    inputs.files(listOf("physics.tsx", "physics.css", "mobile-physics.tsx", "chat-markdown.ts",
-        "kinematics.tsx", "kinematics.css", "api.ts").map { repo.file("frontend/$it") })
+    inputs.files(listOf("physics.tsx", "physics.css", "math-spatial.tsx", "exam-408.tsx", "exam-408.css", "mobile-physics.tsx", "chat-markdown.ts",
+        "kinematics.tsx", "kinematics.css", "api.ts", "drawing.tsx", "drawing.css").map { repo.file("frontend/$it") })
     inputs.files(repo.file("scripts/build-mobile-physics.mjs"), repo.file("package-lock.json"), repo.file("package.json"))
     assetsDirectory.set(layout.buildDirectory.dir("generated/physicsAssets"))
     doFirst {
@@ -23,7 +23,9 @@ val bundlePhysics by tasks.registering(BundlePhysics::class) {
 
 val bundlePhysicsRuntime by tasks.registering(BundlePhysics::class) {
     workingDir(repo.asFile)
-    inputs.files(fileTree(repo.dir("backend")) { include("contracts.py", "pack_*.py", "physics_*.py") })
+    inputs.files(fileTree(repo.dir("backend")) {
+        include("contracts.py", "pack_*.py", "physics_*.py", "study_math_*.py", "study_408_*.py", "study_drawing.py")
+    })
     inputs.file(repo.file("scripts/bundle-mobile-physics-runtime.mjs"))
     inputs.file(repo.file("package-lock.json"))
     inputs.file(project.file("src/main/assets/physics-runtime/bridge.py"))
@@ -44,8 +46,8 @@ android {
         applicationId = "com.yume.study"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 4
+        versionName = "0.1.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -81,6 +83,7 @@ dependencies {
     implementation(composeBom)
     implementation("com.yume:yumeCore:0.2.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("org.jsoup:jsoup:1.21.2")
     implementation("org.nanohttpd:nanohttpd:2.3.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
     implementation("androidx.activity:activity-compose:1.10.0")

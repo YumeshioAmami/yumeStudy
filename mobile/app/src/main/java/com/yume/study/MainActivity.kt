@@ -95,7 +95,43 @@ private fun StudyApp(repository: StudyRepository, replies: ReplyTasks) {
     var repliesOpen by remember { mutableStateOf(false) }
     val activeReplies = replies.activeIds
     val conversationTitles = partners.flatMap { it.topics }.flatMap { it.conversations }.associate { it.id to it.title }
+    val context = LocalContext.current
+    val updateScope = rememberCoroutineScope()
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    var updateVersion by rememberSaveable { mutableStateOf<String?>(null) }
+    var updateStatus by remember { mutableStateOf("") }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    suspend fun checkUpdate(manual: Boolean) {
+        if (checkingUpdate) return
+        checkingUpdate = true
+        if (manual) updateStatus = "正在检查更新…"
+        try {
+            @Suppress("DEPRECATION")
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+            val versionCode = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+            updateVersion = StudyUpdate.check(versionCode)
+            if (manual) updateStatus = if (updateVersion == null) "已是最新版本" else "发现新版"
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (manual) updateStatus = "检查更新失败，请稍后重试"
+        } finally {
+            checkingUpdate = false
+        }
+    }
+    LaunchedEffect(Unit) { checkUpdate(false) }
     MaterialTheme(colorScheme = palette.scheme(dark)) {
+        updateVersion?.let { version ->
+            AlertDialog(
+                onDismissRequest = { updateVersion = null },
+                title = { Text("发现新版 $version") },
+                confirmButton = { TextButton(onClick = {
+                    uriHandler.openUri(StudyUpdate.downloads)
+                    updateVersion = null
+                }) { Text("前往下载") } },
+                dismissButton = { TextButton(onClick = { updateVersion = null }) { Text("稍后") } },
+            )
+        }
         BackHandler(page != Page.Partners) { back() }
         Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = {
             TopAppBar(
@@ -156,7 +192,7 @@ private fun StudyApp(repository: StudyRepository, replies: ReplyTasks) {
                 "settings" -> SettingsDialog(dark, { dark = it; repository.darkTheme = it }, palette,
                     { palette = it; repository.palette = it }, { dialog = "model" },
                     { dialog = "ecosystem" }, { dialog = "about" }) { dialog = null }
-                "about" -> AboutDialog { dialog = "settings" }
+                "about" -> AboutDialog(updateStatus, checkingUpdate, { updateScope.launch { checkUpdate(true) } }) { dialog = "settings" }
                 "model" -> ModelDialog(repository.modelConfiguration(), { configuration ->
                     repository.saveModelConfiguration(configuration)
                     dialog = "settings"
@@ -172,6 +208,7 @@ private fun StudyApp(repository: StudyRepository, replies: ReplyTasks) {
                     { dialog = null })
                 "newTopic", "editTopic" -> TopicDialog(
                     if (dialog == "newTopic") "新建主题" else "编辑主题", editTopic,
+                    repository.toolPackNames(),
                     { name, packs ->
                         partner?.let { repository.saveTopic(it.id, editTopic?.id, name, packs.toSet()) }
                         refresh()
@@ -621,6 +658,7 @@ private fun KnowledgeFilesView(topic: Topic, repository: StudyRepository, revisi
     }, dismiss = { scriptDialogOpen = false; editingScript = null })
     if (topic.packs.isNotEmpty() && (editingMaterial != null || materialKind.isNotBlank())) {
         PackMaterialDialog(topic.packs, editingMaterial, if (editingMaterial == null) materialKind else editingMaterial!!.kind,
+            repository.toolPackNames(),
             save = { packId, kind, title, content ->
                 repository.savePackMaterial(topic.id, editingMaterial, packId, kind, title, content)
                 materials = repository.packMaterials(topic.id)
@@ -650,6 +688,7 @@ private fun ScriptDialog(script: SandboxScript?, save: (String, String, String, 
 
 @Composable
 private fun PackMaterialDialog(packs: Set<String>, material: PackMaterial?, initialKind: String,
+                              packNames: Map<String, String>,
                               save: (String, String, String, kotlinx.serialization.json.JsonObject) -> Unit,
                               dismiss: () -> Unit) {
     var packId by remember(material) { mutableStateOf(material?.packId ?: packs.first()) }
@@ -664,7 +703,7 @@ private fun PackMaterialDialog(packs: Set<String>, material: PackMaterial?, init
             Text("所属工具包", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             packs.forEach { id -> Row(Modifier.fillMaxWidth().clickable { packId = id }, verticalAlignment = Alignment.CenterVertically) {
                 RadioButton(packId == id, { packId = id })
-                Text(if (id == "high_school_physics") "高中物理" else id)
+                Text(packNames[id] ?: id)
             } }
             if (material == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(kind == "configuration", { kind = "configuration" }, label = { Text("学习配置") })
@@ -851,9 +890,9 @@ private fun PartnerDialog(title: String, partner: Partner?,
 }
 
 @Composable
-private fun TopicDialog(title: String, topic: Topic?, save: (String, List<String>) -> Unit, dismiss: () -> Unit) {
+private fun TopicDialog(title: String, topic: Topic?, available: Map<String, String>,
+                        save: (String, List<String>) -> Unit, dismiss: () -> Unit) {
     var name by remember(topic) { mutableStateOf(topic?.name.orEmpty()) }
-    val available = mapOf("high_school_physics" to "高中物理")
     val packs = remember(topic) { mutableStateListOf<String>().apply { addAll(topic?.packs.orEmpty()) } }
     AlertDialog(onDismissRequest = dismiss, title = { Text(title) }, text = {
         Column {
@@ -905,14 +944,18 @@ private fun SettingsDialog(dark: Boolean, onDark: (Boolean) -> Unit, palette: St
 }
 
 @Composable
-private fun AboutDialog(back: () -> Unit) {
+private fun AboutDialog(status: String, checking: Boolean, checkUpdate: () -> Unit, back: () -> Unit) {
     val context = LocalContext.current
     @Suppress("DEPRECATION")
     val version = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
     AlertDialog(
         onDismissRequest = back,
         title = { Text("关于 yumeStudy") },
-        text = { Text("Android 版本 ${version.orEmpty()}") },
+        text = { Column {
+            Text("Android 版本 ${version.orEmpty()}")
+            TextButton(enabled = !checking, onClick = checkUpdate) { Text("检查更新") }
+            if (status.isNotEmpty()) Text(status)
+        } },
         confirmButton = { TextButton(onClick = back) { Text("返回设置") } },
     )
 }

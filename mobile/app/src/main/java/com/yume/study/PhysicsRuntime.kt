@@ -25,6 +25,8 @@ import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
 
 internal const val PHYSICS_PACK = "high_school_physics"
+internal const val MATH_PACK = "high_school_math"
+internal const val EXAM_MATH_PACK = "postgraduate_math"
 internal const val MOTION_TOOL = "simulate_particle_motion"
 internal const val OSCILLATION_TOOL = "physics_oscillation"
 private const val ASSETS = "physics-runtime"

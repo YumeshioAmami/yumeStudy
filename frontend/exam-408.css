@@ -1,0 +1,27 @@
+.exam408-figure { color: inherit; }
+.exam408-figure .exam408-steps { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin: .6rem 0; }
+.exam408-steps button { font: inherit; background: var(--surface); color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: .2em .55em; }
+.exam408-steps button:disabled { opacity: .55; }
+.exam408-slider { display: inline-flex; align-items: center; gap: .35rem; }
+.exam408-slider input { width: 5.8rem; }
+.exam408-table, .exam408-diagram { overflow-x: auto; }
+.exam408-table table { width: 100%; }
+.exam408-table :is(th,td) { min-width: 2.5em; text-align: center; font-variant-numeric: tabular-nums; }
+.exam408-table td[data-active] { font-weight: 700; background: color-mix(in srgb, currentColor 13%, var(--surface)); }
+.exam408-diagram svg { display: block; width: 100%; max-width: 720px; }
+.exam408-diagram svg path { fill: none; stroke: currentColor; stroke-opacity: .55; stroke-width: 1.4; }
+.exam408-diagram svg text { fill: currentColor; font: 13px system-ui, sans-serif; stroke: var(--surface); stroke-width: 3px; paint-order: stroke; }
+.exam408-diagram svg :is(circle,rect) { fill: var(--surface); stroke: currentColor; stroke-opacity: .65; stroke-width: 1.5; }
+.exam408-diagram svg [data-active] :is(circle,path,rect) { stroke-opacity: 1; stroke-width: 3; }
+.exam408-diagram svg [data-active] :is(circle,rect) { fill: color-mix(in srgb, currentColor 18%, var(--surface)); }
+.exam408-diagram svg .exam408-leaf-link { stroke-dasharray: 4 3; }
+.exam408-caption { margin: .55rem 0 0; }
+.exam408-timeline { display: flex; align-items: stretch; margin: .5rem 0; padding: 0 .4rem 1.15rem 0; position: relative; }
+.exam408-segment { min-width: 2.1rem; flex-basis: 0; display: grid; place-items: center; padding: .3em .12em; position: relative; border-inline-end: 1px solid var(--surface); background: color-mix(in srgb, currentColor 15%, var(--surface)); }
+.exam408-segment[data-color="1"] { background: color-mix(in srgb, currentColor 24%, var(--surface)); }
+.exam408-segment[data-color="2"] { background: color-mix(in srgb, currentColor 32%, var(--surface)); }
+.exam408-segment[data-color="3"] { background: color-mix(in srgb, currentColor 40%, var(--surface)); }
+.exam408-segment span { overflow-wrap: anywhere; text-align: center; font-weight: 600; }
+.exam408-segment small, .exam408-end { position: absolute; bottom: 0; font-variant-numeric: tabular-nums; }
+.exam408-segment small { left: 0; transform: translateY(100%); }
+.exam408-end { right: 0; }

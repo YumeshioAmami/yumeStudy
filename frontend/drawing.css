@@ -1,0 +1,13 @@
+.message .study-drawing { max-inline-size: 100%; margin: .8rem 0; padding: .55rem .65rem; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; }
+.study-drawing figcaption { font-weight: 650; margin-bottom: .35rem; }
+.study-drawing svg { display: block; width: 100%; min-width: min(100%, 320px); max-height: 540px; }
+.study-drawing [data-tone="blue"] { color: light-dark(#185a9b, #8dbfff); }
+.study-drawing [data-tone="green"] { color: light-dark(#17644c, #85d5b6); }
+.study-drawing [data-tone="orange"] { color: light-dark(#92440c, #ffc78e); }
+.study-drawing [data-tone="purple"] { color: light-dark(#684593, #d2b5fa); }
+.study-drawing [data-tone="red"] { color: light-dark(#a03147, #ffabba); }
+.study-drawing :is(rect,ellipse,polygon,polyline) { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.study-drawing [data-filled] { fill: color-mix(in srgb, currentColor 13%, var(--surface)); }
+.study-drawing [data-dashed] { stroke-dasharray: 7 5; }
+.study-drawing text { fill: currentColor; font-family: inherit; }

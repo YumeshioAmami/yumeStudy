@@ -19,6 +19,10 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 internal const val PHYSICS_MIME = "application/vnd.yumestudy.physics+json"
+internal const val MATH_MIME = "application/vnd.yumestudy.math+json"
+internal const val EXAM_408_MIME = "application/vnd.yumestudy.exam408+json"
+internal const val DRAWING_MIME = "application/vnd.yumestudy.drawing+json"
+internal val FIGURE_MIME_TYPES = setOf(MOTION_MIME, PHYSICS_MIME, MATH_MIME, EXAM_408_MIME, DRAWING_MIME)
 private const val figureOrigin = "https://figure.yumestudy.invalid/"
 
 @Composable
@@ -34,7 +38,7 @@ internal fun StudyMarkdownView(json: String, modifier: Modifier = Modifier) {
         var height by remember { mutableIntStateOf(82) }
         AndroidView(
             factory = { context ->
-                createPhysicsWebView(context, json, dark) { height = it.coerceIn(20, 1400) + 2 }
+                createPhysicsWebView(context, json, dark) { height = it.coerceAtLeast(20) + 2 }
             },
             modifier = modifier.fillMaxWidth().height(height.dp),
             update = { view ->
@@ -109,7 +113,7 @@ private fun figureHtml(json: String, dark: Boolean): String {
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src $figureOrigin; style-src $figureOrigin 'unsafe-inline'; font-src data:;">
         <link rel="stylesheet" href="figure.css">
         <style>
-        :root { --surface:$surface; --control:$surface; --page:$surface; --line:$line;
+        :root { color-scheme:${if (dark) "dark" else "light"}; --surface:$surface; --control:$surface; --page:$surface; --line:$line;
           --muted:$ink; --accent:$ink; color:$ink; font: 14px/1.5 system-ui, sans-serif; }
         body { margin:0; }
         .message { display:flow-root; overflow-wrap:anywhere; }
@@ -120,7 +124,6 @@ private fun figureHtml(json: String, dark: Boolean): String {
         .message .physics-card { box-sizing:border-box; inline-size:100%; margin:0; }
         button, select, summary { min-height:32px; }
         .physics-query input { min-height:32px; }
-        details[open] { max-height:28rem; overflow:auto; }
         </style>
         </head>
         <body><div class="message" id="figure"></div>

@@ -11,7 +11,8 @@ const staticAssets = 'mobile/app/src/main/assets/physics-runtime';
 const digest = content => createHash('sha256').update(content).digest('hex');
 
 await Promise.all([mkdir(output, { recursive: true }), mkdir(wheelCache, { recursive: true })]);
-const wheels = ['annotated-types', 'pydantic', 'pydantic-core', 'typing-extensions', 'lxml', 'pillow'].map(name => lock.packages[name]);
+const wheels = ['annotated-types', 'pydantic', 'pydantic-core', 'typing-extensions', 'lxml', 'pillow',
+  'sympy', 'mpmath'].map(name => lock.packages[name]);
 wheels.push({
   file_name: 'chardet-5.2.0-py3-none-any.whl',
   url: 'https://files.pythonhosted.org/packages/38/6f/f5fbc992a329ee4e0f288c1fe0e2ad9485ed064cac731ed2fe47dcc38cbf/chardet-5.2.0-py3-none-any.whl',
@@ -45,7 +46,8 @@ await Promise.all(wheels.map(async ({ file_name: file, sha256, url }) => {
 await Promise.all(['pyodide.js', 'pyodide.asm.js', 'pyodide.asm.wasm', 'pyodide-lock.json', 'python_stdlib.zip']
   .map(file => copyFile(join(dist, file), join(output, file))));
 
-const modules = (await readdir('backend')).filter(name => /^(?:contracts|physics_\w+|pack_\w+)\.py$/.test(name));
+const modules = (await readdir('backend')).filter(name =>
+  /^(?:contracts|physics_\w+|pack_\w+|study_drawing|study_(?:math|408)_\w+)\.py$/.test(name));
 const sources = Object.fromEntries(await Promise.all(modules.map(async name => [name, await readFile(join('backend', name), 'utf8')])));
 await writeFile(join(output, 'sources.json'), JSON.stringify(sources));
 
@@ -56,6 +58,7 @@ for (const [name, source] of Object.entries(sources)) python.FS.writeFile('/back
 try {
   python.runPython(await readFile(join(staticAssets, 'bridge.py'), 'utf8'));
   await writeFile(join(output, 'catalog.json'), python.runPython('catalog()'));
+  await writeFile(join(output, 'drawing-tool.json'), python.runPython('json.dumps(study_drawing.definition(), ensure_ascii=False)'));
 } catch (error) {
   throw new Error(String(error.message || error));
 }

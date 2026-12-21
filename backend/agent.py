@@ -251,7 +251,10 @@ async def respond(model_events, history, definitions, execute, sse):
                           else str(error) if isinstance(error, (KeyError, ValueError)) else "工具运行出错")
                 result = {"error": detail, "next_step": "使用其他合适工具或直接给出能完成的文字解答。"}
                 status = "failed"
-                failed_tools.add(name)
+                if name != "run_code":
+                    failed_tools.add(name)
+                else:
+                    result["next_step"] = "按报错修正代码或参数后重试；需要文件时写入 output/。"
             yield "event", sse("tool", {"name": name, "status": status})
             history.append({"role": "tool", "tool_call_id": call["id"],
                             "content": json.dumps(result, ensure_ascii=False)})

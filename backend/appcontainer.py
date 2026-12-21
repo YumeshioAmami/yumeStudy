@@ -70,6 +70,25 @@ def grant(path, string, rights):
 
 
 def run(python: Path, work: Path, code: Path, timeout=45):
+    launcher = work / "_launch.py"
+    launcher.write_text(
+        "import runpy, sys, traceback\n"
+        "from pathlib import Path\n"
+        "root = Path(__file__).parent\n"
+        "with (root / '_stdout').open('w', encoding='utf-8') as out, "
+        "(root / '_stderr').open('w', encoding='utf-8') as err:\n"
+        "    sys.stdout, sys.stderr = out, err\n"
+        "    try:\n"
+        "        runpy.run_path(str(root / " + repr(code.name) + "), run_name='__main__')\n"
+        "    except SystemExit as error:\n"
+        "        if error.code not in (None, 0):\n"
+        "            traceback.print_exc()\n"
+        "            raise SystemExit(1)\n"
+        "    except BaseException:\n"
+        "        traceback.print_exc()\n"
+        "        raise SystemExit(1)\n",
+        encoding="utf-8",
+    )
     sid = PTR()
     result = create_profile(profile_name, profile_name, "yumeStudy documents", None, 0, c.byref(sid))
     if result == -2147024713:  # HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)
@@ -86,7 +105,25 @@ def run(python: Path, work: Path, code: Path, timeout=45):
             local_free(c.cast(value, PTR))
         subprocess.run(["icacls.exe", str(work), "/setintegritylevel", "(OI)(CI)L"],
                        check=True, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
-        execute(python, work, code, sid, timeout)
+        status = execute(python, work, launcher, sid, timeout)
+        logs = {}
+        for name in ("stdout", "stderr"):
+            path = work / ("_" + name)
+            try:
+                if not path.is_file() or path.lstat().st_file_attributes & 0x400:
+                    continue
+                with path.open("rb") as stream:
+                    length = stream.seek(0, os.SEEK_END)
+                    stream.seek(max(0, length - 8000))
+                    value = stream.read(8000).decode("utf-8", errors="replace").strip()
+            except OSError:
+                continue
+            if value:
+                logs[name] = value
+        if status:
+            detail = logs.get("stderr", "").splitlines()
+            raise ValueError(f"Python 执行失败：{detail[-1]}" if detail else f"沙盒代码退出，状态码 {status}")
+        return logs
     finally:
         free_sid(sid)
 
@@ -127,8 +164,7 @@ def execute(python, work, code, sid, timeout):
                 raise c.WinError(c.get_last_error())
             status = w.DWORD()
             check(exit_code(process.process, c.byref(status)))
-            if status.value:
-                raise ValueError(f"沙盒代码退出，状态码 {status.value}")
+            return status.value
         finally:
             close(process.thread)
             close(process.process)

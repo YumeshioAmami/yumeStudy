@@ -38,7 +38,7 @@ internal fun AssistantMessageBody(message: Message, repository: StudyRepository,
                 put("markdown", message.content)
                 put("figures", buildJsonArray {
                     for (attachment in message.attachments) {
-                        if (attachment.mimeType != MOTION_MIME && attachment.mimeType != PHYSICS_MIME) continue
+                        if (attachment.mimeType !in FIGURE_MIME_TYPES) continue
                         val data = repository.figureSource(attachment)?.let { source ->
                             runCatching { Json.parseToJsonElement(source) }.getOrNull()
                         }
@@ -57,7 +57,7 @@ internal fun AssistantMessageBody(message: Message, repository: StudyRepository,
         val json = payload
         if (json == null) Text(message.content, fontSize = 14.sp, lineHeight = 21.sp)
         else StudyMarkdownView(json)
-        message.attachments.filter { it.mimeType != MOTION_MIME && it.mimeType != PHYSICS_MIME }.forEach { attachment ->
+        message.attachments.filter { it.mimeType !in FIGURE_MIME_TYPES }.forEach { attachment ->
             SaveAttachment(attachment, repository)
         }
     }

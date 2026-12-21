@@ -107,7 +107,7 @@ class ModelRequest(PhysicsInput):
         return self
 
 
-def register(identifier, title, models):
+def register(identifier, title, models, *, subject="高中物理", result_adapter=None):
     variants = {}
     hints_description = []
     for key, function in models.items():
@@ -131,7 +131,7 @@ def register(identifier, title, models):
         validated = variant.model_validate(parameters)
         parameters = {name: getattr(validated, name) for name in type(validated).model_fields if name != "model"}
         result = models[validated.model](**parameters)
-        if isinstance(result, Result):
+        if result_adapter is None and isinstance(result, Result):
             from .physics_scenes import build_scene
             result.scene = build_scene(identifier, validated.model, parameters, result)
         return result
@@ -142,10 +142,12 @@ def register(identifier, title, models):
             if not variant:
                 raise ValueError(f"模型可选：{'、'.join(models)}")
             return {"title": title, "scenario_schema": variant.model_json_schema()}
-        return evaluate(body.scenario).tool_result(title)
+        result = evaluate(body.scenario)
+        return result.tool_result(title) if result_adapter is None else result_adapter(result, title)
 
-    return (title, schema, "高中物理。用 scenario.model 选择模型，其他参数同放 scenario 内。"
-            "数值按 SI 单位或字段后缀填写。有疑问时传 describe_model 获取完整参数。"
+    units = "数值按 SI 单位或字段后缀填写。" if result_adapter is None else ""
+    return (title, schema, f"{subject}。用 scenario.model 选择模型，其他参数同放 scenario 内。"
+            + units + "有疑问时传 describe_model 获取完整参数。"
             + "；".join(hints_description), execute), evaluate
 
 
