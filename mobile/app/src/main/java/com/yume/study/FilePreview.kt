@@ -20,6 +20,7 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 
 private const val previewOrigin = "https://preview.yumestudy.invalid/"
+private val pdfResource = Regex("pdf/(cmaps/[A-Za-z0-9_-]+\\.bcmap|standard_fonts/[A-Za-z0-9_.-]+\\.(pfb|ttf))")
 
 @Composable
 internal fun PreviewFileButton(name: String, mime: String, read: () -> ByteArray?) {
@@ -62,8 +63,13 @@ internal fun PreviewFileButton(name: String, mime: String, read: () -> ByteArray
                                     if (!url.startsWith(previewOrigin)) return forbidden()
                                     val path = request.url.path?.removePrefix("/") ?: return forbidden()
                                     if (path == "document") return WebResourceResponse(mime.ifBlank { "application/octet-stream" }, null, ByteArrayInputStream(data))
-                                    if (path !in setOf("index.html", "yumestudy.js")) return forbidden()
-                                    return WebResourceResponse(if (path == "index.html") "text/html" else "application/javascript", "UTF-8", context.assets.open("preview/$path"))
+                                    val type = when {
+                                        path == "index.html" -> "text/html"
+                                        path == "yumestudy.js" || path == "pdf.worker.min.mjs" -> "application/javascript"
+                                        pdfResource.matches(path) -> "application/octet-stream"
+                                        else -> return forbidden()
+                                    }
+                                    return WebResourceResponse(type, null, context.assets.open("preview/$path"))
                                 }
                             }
                             loadUrl(previewOrigin + "index.html?name=" + java.net.URLEncoder.encode(name, "UTF-8") + "&mime=" + java.net.URLEncoder.encode(mime, "UTF-8"))

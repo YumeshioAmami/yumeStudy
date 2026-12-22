@@ -24,6 +24,9 @@ val bundlePhysics by tasks.registering(BundlePhysics::class) {
 val bundlePreview by tasks.registering(BundlePhysics::class) {
     workingDir(repo.asFile)
     inputs.files(listOf("file-preview.ts", "preview-page.ts").map { repo.file("frontend/$it") })
+    inputs.file(repo.file("node_modules/pdfjs-dist/build/pdf.worker.min.mjs"))
+    inputs.file(repo.file("preview.html"))
+    inputs.file(repo.file("scripts/preview-pdf-assets.mjs"))
     inputs.files(repo.file("scripts/build-mobile-preview.mjs"), repo.file("package-lock.json"))
     assetsDirectory.set(layout.buildDirectory.dir("generated/previewAssets"))
     doFirst {
