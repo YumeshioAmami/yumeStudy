@@ -53,6 +53,11 @@ class UpdateNode(BaseModel):
     items: list[c.Item] | None = None
 
 
+class CreateRoute(c.Route):
+    color: str = Field(default="#547658", pattern=r"^#[0-9a-fA-F]{6}$")
+    node_ids: list[str] = Field(min_length=1, description="当前主题的实际图谱节点 ID，按学习顺序排列")
+
+
 class Remember(BaseModel):
     content: str
     kind: Literal["fact", "preference", "promise", "experience", "insight", "correction", "note"]
@@ -94,7 +99,7 @@ TOOLS = {
     "create_graph": (CreateGraph, "经用户同意后，先写文字大纲，再提交据此建立的知识图谱。节点使用本次调用内的 key，连线引用这些 key。parent_key 仅表示知识包含层级，顶层留空；按学科结构递归细分，直到每个叶子都是边界明确、可单独学习和检查的知识区块。大范围主题不得压成两层。定义、定律、模型、方法、典型题型可作为叶子并将细目写入 items。避免“基础知识”“其他”“综合应用”等宽泛叶子标题。先修、相关等关系使用 edges。difficulty 为 1–5 难度，未知留空。"),
     "update_graph_node": (UpdateNode, "应用户要求修改现有图谱节点的名称或细项。保留未修改细项的 ID 和掌握度。可设置 parent_node_id 调整包含层级，difficulty 为 1–5 难度。"),
     "update_mastery": (MasteryUpdate, "仅当用户本轮表达、复述、自我评价、困惑或纠正提供了新的掌握度证据时使用。按自然对话判断受影响的细项，提交 node_id 和 items[{item_id, mastery}]，mastery 为 0 到 1。可上调或下调。仅助手讲解、重复提问或无新用户反馈时不要调用。不要以答题正确率换算。"),
-    "create_route": (c.Route, "按学习顺序为现有图谱节点规划一条路线，color 为十六进制颜色。"),
+    "create_route": (CreateRoute, "仅当用户明确要求规划或新建学习路线时调用。根据用户目标、已有基础及先修关系，将当前图谱节点按顺序保存为一条新路线，不切换当前路线。"),
     "manage_notes": (notes.ManageNotes, notes.DESCRIPTION),
     "save_note": (c.Note, "保存 Markdown 笔记。优先使用 manage_notes。"),
     "remember": (Remember, "记录有长期价值的学习偏好、事实或易错点，供此伙伴后续召回。"),
@@ -144,7 +149,7 @@ def execute(store, topic, user_id, name, arguments):
     topic_id = topic["id"]
     with store.transaction() as tx:
         if name == "create_graph":
-            if graph.get_graph(tx, topic_id) is not None:
+            if db.rows(tx, db.nodes, db.nodes.c.topic_id == topic_id):
                 raise ValueError("当前主题已有图谱，使用现有节点进行调整。")
             keys = {node.key for node in body.nodes}
             if len(keys) != len(body.nodes) or any(
@@ -176,7 +181,12 @@ def execute(store, topic, user_id, name, arguments):
             return graph.update_mastery(tx, topic_id, body.node_id,
                                         [item.model_dump() for item in body.items])
         if name == "create_route":
-            return graph.save_route(tx, topic_id, body.model_dump())
+            title = body.title.strip()
+            if not title:
+                raise ValueError("路线名称不能为空。")
+            if len(set(body.node_ids)) != len(body.node_ids):
+                raise ValueError("路线中的节点不能重复。")
+            return graph.save_route(tx, topic_id, body.model_dump() | {"title": title})
         if name == "save_note":
             return notes.create(tx, topic_id, body)
         if name == "manage_notes":

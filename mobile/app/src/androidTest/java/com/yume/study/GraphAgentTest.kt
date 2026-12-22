@@ -4,6 +4,7 @@ import android.content.ContextWrapper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
@@ -25,12 +26,12 @@ import java.util.concurrent.LinkedBlockingQueue
 @RunWith(AndroidJUnit4::class)
 class GraphAgentTest {
     @Test
-    fun createsTheDesktopGraphSchemaAndUpdatesOnlyEvidenceBasedMastery() = runBlocking {
+    fun updatesGraphAndMasteryAndSavesRequestedRoutesThroughChat() = runBlocking {
         val target = InstrumentationRegistry.getInstrumentation().targetContext
         val server = ServerSocket(0)
         val requests = LinkedBlockingQueue<String>()
         val mockServer = Thread {
-            repeat(3) { index ->
+            repeat(8) { index ->
                 server.accept().use { socket ->
                     val input = socket.getInputStream()
                     fun readLine(): String {
@@ -92,9 +93,28 @@ class GraphAgentTest {
                                 }),
                             )
                         }
+                        4 -> {
+                            val request = Json.parseToJsonElement(requests.last()).jsonObject
+                            val system = request.getValue("messages").jsonArray.first().jsonObject
+                                .getValue("content").jsonPrimitive.content
+                            val nodes = Json.parseToJsonElement(system.substringAfterLast("\n以下是当前主题上下文的 JSON 数据。\n"))
+                                .jsonObject.getValue("知识图谱").jsonArray.map { it.jsonObject }
+                            listOf(toolCall("route", "create_route", buildJsonObject {
+                                put("title", "运动学入门")
+                                put("node_ids", buildJsonArray {
+                                    for (title in listOf("运动描述量", "匀速直线运动", "补充节点 13")) {
+                                        add(nodes.single { it.getValue("title").jsonPrimitive.content == title }.getValue("id"))
+                                    }
+                                })
+                            }))
+                        }
+                        6 -> listOf(toolCall("invalid-route", "create_route", buildJsonObject {
+                            put("title", "无效路线")
+                            put("node_ids", buildJsonArray { add(JsonPrimitive("outside-current-topic")) })
+                        }))
                         else -> emptyList()
                     }
-                    val deltas = if (index < 2) {
+                    val deltas = if (calls.isNotEmpty()) {
                         val first = buildJsonArray {
                             calls.forEachIndexed { callIndex, element ->
                                 val call = element.jsonObject
@@ -140,11 +160,21 @@ class GraphAgentTest {
                                 }) })
                             },
                         )
-                    } else listOf("图谱已", "更新。").map { text -> buildJsonObject {
-                        put("choices", buildJsonArray { add(buildJsonObject {
-                            put("delta", buildJsonObject { put("content", text) })
-                        }) })
-                    } }
+                    } else {
+                        val parts = when (index) {
+                            2 -> listOf("图谱已", "更新。")
+                            3 -> listOf("速度描述物体的位置变化。")
+                            5 -> listOf("路线已保存。")
+                            else -> listOf("路线未保存。")
+                        }
+                        parts.map { text ->
+                            buildJsonObject {
+                                put("choices", buildJsonArray {
+                                    add(buildJsonObject { put("delta", buildJsonObject { put("content", text) }) })
+                                })
+                            }
+                        }
+                    }
                     val frames = deltas.joinToString("") { "data: $it\n\n" }
                     val done = "data: [DONE]\n\n"
                     val header = ("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\n" +
@@ -185,12 +215,13 @@ class GraphAgentTest {
                 val toolNames = toolDefinitions.map { it.getValue("name").jsonPrimitive.content }
                 assertEquals(toolNames.distinct(), toolNames)
                 val firstTools = toolDefinitions.associateBy { it.getValue("name").jsonPrimitive.content }
-                assertTrue(firstTools.keys.containsAll(listOf("create_graph", "update_graph_node", "update_mastery")))
+                assertTrue(firstTools.keys.containsAll(listOf("create_graph", "update_graph_node", "update_mastery", "create_route")))
                 assertTrue(firstTools.getValue("create_graph").getValue("description").jsonPrimitive.content.contains("用户明确同意"))
                 assertTrue(firstTools.getValue("update_mastery").getValue("description").jsonPrimitive.content.contains("新的掌握度证据"))
                 val contextText = firstRequest.getValue("messages").jsonArray.first().jsonObject
                     .getValue("content").jsonPrimitive.content
                 assertTrue(contextText.contains("用户同意建图后"))
+                assertTrue(contextText.contains("只有用户明确要求规划或新建学习路线时"))
                 val graph = repository.graphNodes(topic.id)
                 assertEquals(2, graph.size)
                 val root = graph.single { it.title == "运动描述量" }
@@ -211,6 +242,26 @@ class GraphAgentTest {
                     it.jsonObject["role"]?.jsonPrimitive?.content == "tool"
                 })
                 assertEquals(reply, repository.messages(conversationId).last())
+
+                val extraNodeIds = (1..13).map { index ->
+                    repository.saveGraphNode(topic.id, null, "补充节点 $index", null, null, emptyList())
+                }
+                val oldRoute = repository.saveRoute(topic.id, null, "原路线", "#547AA5", listOf(child.id))
+                repository.activateRoute(topic.id, oldRoute)
+                repository.appendMessage(conversationId, "速度是什么意思？")
+                assertEquals("速度描述物体的位置变化。", repository.generateAssistant(conversationId).content)
+                assertEquals(listOf("原路线"), repository.routes(topic.id).map { it.title })
+
+                repository.appendMessage(conversationId, "帮我规划一条运动学入门路线，覆盖现有图谱。")
+                assertEquals("路线已保存。", repository.generateAssistant(conversationId).content)
+                val newRoute = repository.routes(topic.id).single { it.title == "运动学入门" }
+                assertEquals(listOf(root.id, child.id, extraNodeIds.last()), newRoute.nodeIds)
+                assertEquals("#547658", newRoute.color)
+                assertEquals(oldRoute, repository.partners().single().topics.single().activeRouteId)
+
+                repository.appendMessage(conversationId, "请再创建一条路线。")
+                assertEquals("路线未保存。", repository.generateAssistant(conversationId).content)
+                assertEquals(setOf(oldRoute, newRoute.id), repository.routes(topic.id).map { it.id }.toSet())
             }
         } finally {
             server.close()

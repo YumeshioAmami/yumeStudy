@@ -37,6 +37,7 @@ const toolLabels: Partial<Record<string, string>> = {
   simulate_particle_motion: '质点运动与追及',
   rename_conversation: '更新对话标题',
   manage_notes: '笔记管理',
+  create_route: '创建学习路线',
 };
 
 function fileUrl(file: Attachment) {

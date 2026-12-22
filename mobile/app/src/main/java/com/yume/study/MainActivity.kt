@@ -434,7 +434,8 @@ private fun RouteEditorDialog(route: LearningRoute?, nodes: List<KnowledgeNode>,
     var title by remember(route) { mutableStateOf(route?.title.orEmpty()) }
     val colors = listOf("#547658", "#547AA5", "#A66B54", "#8A6DA5", "#B18A3B")
     var color by remember(route) { mutableStateOf(route?.color ?: colors.first()) }
-    var selected by remember(route) { mutableStateOf(route?.nodeIds.orEmpty().toSet()) }
+    val originalOrder = route?.nodeIds.orEmpty()
+    var selected by remember(route) { mutableStateOf(originalOrder.toSet()) }
     AlertDialog(onDismissRequest = dismiss, title = { Text(if (route == null) "新建路线" else "编辑路线") }, text = {
         Column(Modifier.heightIn(max = 500.dp).verticalScroll(rememberScrollState())) {
             OutlinedTextField(title, { title = it }, label = { Text("路线名称") }, singleLine = true)
@@ -451,7 +452,7 @@ private fun RouteEditorDialog(route: LearningRoute?, nodes: List<KnowledgeNode>,
             } }
         }
     }, confirmButton = { TextButton(enabled = title.isNotBlank(), onClick = {
-        val ordered = nodes.map { it.id }.filter { it in selected }
+        val ordered = (originalOrder + nodes.map { it.id }).distinct().filter { it in selected }
         save(title.trim(), color, ordered)
     }) { Text("保存") } }, dismissButton = { TextButton(onClick = dismiss) { Text("取消") } })
 }
