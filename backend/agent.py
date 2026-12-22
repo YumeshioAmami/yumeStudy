@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from . import contracts as c
 from . import graph
+from . import notes
 from . import store as db
 
 
@@ -94,7 +95,8 @@ TOOLS = {
     "update_graph_node": (UpdateNode, "应用户要求修改现有图谱节点的名称或细项。保留未修改细项的 ID 和掌握度。可设置 parent_node_id 调整包含层级，difficulty 为 1–5 难度。"),
     "update_mastery": (MasteryUpdate, "仅当用户本轮表达、复述、自我评价、困惑或纠正提供了新的掌握度证据时使用。按自然对话判断受影响的细项，提交 node_id 和 items[{item_id, mastery}]，mastery 为 0 到 1。可上调或下调。仅助手讲解、重复提问或无新用户反馈时不要调用。不要以答题正确率换算。"),
     "create_route": (c.Route, "按学习顺序为现有图谱节点规划一条路线，color 为十六进制颜色。"),
-    "save_note": (c.Note, "按用户要求把 Markdown 笔记保存到当前主题，可关联一个节点。"),
+    "manage_notes": (notes.ManageNotes, notes.DESCRIPTION),
+    "save_note": (c.Note, "保存 Markdown 笔记。优先使用 manage_notes。"),
     "remember": (Remember, "记录有长期价值的学习偏好、事实或易错点，供此伙伴后续召回。"),
     "search_web": (Search, "联网搜索与当前学习内容有关的公开信息。"),
 }
@@ -104,7 +106,7 @@ def definitions():
     return [
         {"type": "function", "function": {"name": name, "description": description,
                                          "parameters": schema.model_json_schema()}}
-        for name, (schema, description) in TOOLS.items()
+        for name, (schema, description) in TOOLS.items() if name != "save_note"
     ]
 
 
@@ -137,7 +139,7 @@ def current_context(tx, topic, query, related, learning_references=()):
 
 
 def execute(store, topic, user_id, name, arguments):
-    schema, _ = TOOLS[name]
+    schema = TOOLS[name][0]
     body = schema.model_validate_json(arguments)
     topic_id = topic["id"]
     with store.transaction() as tx:
@@ -176,9 +178,9 @@ def execute(store, topic, user_id, name, arguments):
         if name == "create_route":
             return graph.save_route(tx, topic_id, body.model_dump())
         if name == "save_note":
-            if body.node_id:
-                graph.scoped(tx, db.nodes, topic_id, body.node_id)
-            return db.add(tx, db.notes, topic_id=topic_id, is_favorite=False, **body.model_dump())
+            return notes.create(tx, topic_id, body)
+        if name == "manage_notes":
+            return notes.execute(tx, topic_id, body)
         existing = db.rows(tx, db.memories, db.memories.c.partner_id == topic["partner_id"],
                            db.memories.c.content == body.content, db.memories.c.source_summary_id.is_(None))
         if existing:

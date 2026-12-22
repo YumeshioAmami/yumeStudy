@@ -126,6 +126,7 @@ internal fun KnowledgeGraph(
     nodes: List<KnowledgeNode>,
     edges: List<KnowledgeEdge>,
     selectedRoute: LearningRoute?,
+    notes: List<StudyNote>,
     modifier: Modifier = Modifier,
     onSaveNode: (KnowledgeNode?, String, String?, Int?, List<KnowledgeItem>) -> Unit,
     onDeleteNode: (KnowledgeNode) -> Unit,
@@ -334,6 +335,7 @@ internal fun KnowledgeGraph(
         }
         selected?.let { node ->
             val branch = branches.firstOrNull { it.node.id == node.id }
+            val linkedNotes = notes.filter { it.nodeId == node.id }
             AlertDialog(
                 onDismissRequest = { selected = null },
                 title = { Text(node.title) },
@@ -349,6 +351,13 @@ internal fun KnowledgeGraph(
                             val item = node.items[index]
                             Text("${item.content}  ${(item.mastery * 100).roundToInt()}%",
                                 modifier = Modifier.padding(vertical = 6.dp))
+                        }
+                        if (linkedNotes.isNotEmpty()) item { Text("关联笔记", style = MaterialTheme.typography.titleSmall) }
+                        items(linkedNotes.size) { index ->
+                            val note = linkedNotes[index]
+                            var expanded by remember(note.id) { mutableStateOf(false) }
+                            TextButton(onClick = { expanded = !expanded }) { Text(note.title) }
+                            if (expanded) Text(note.body)
                         }
                     }
                 },

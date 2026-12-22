@@ -67,7 +67,7 @@ internal data class Conversation(val id: String, val title: String, val titleIsM
 internal data class Message(val id: String, val role: String, val content: String, val attachments: List<MessageAttachment> = emptyList())
 internal data class MessageAttachment(val id: String, val assetId: String, val name: String, val mimeType: String)
 internal data class ModelConfiguration(val baseUrl: String, val model: String, val apiKey: String)
-internal data class StudyNote(val id: String, val title: String, val body: String, val favorite: Boolean)
+internal data class StudyNote(val id: String, val title: String, val body: String, val favorite: Boolean, val nodeId: String?)
 internal data class KnowledgeFile(val id: String, val name: String, val mimeType: String)
 internal data class KnowledgeEdge(val id: String, val sourceId: String, val targetId: String)
 internal data class LearningRoute(val id: String, val title: String, val color: String, val nodeIds: List<String>)
@@ -385,6 +385,7 @@ internal class StudyRepository(context: Context) : AutoCloseable {
                         SANDBOX_TOOL -> "正在运行代码沙盒…"
                         DRAWING_TOOL -> "正在绘制学习图解…"
                         StudyWebSearch.TOOL -> "正在联网搜索…"
+                        "manage_notes" -> "正在处理笔记…"
                         else -> "正在使用工具 · ${name ?: "未知工具"}…"
                     })
                     ensureActive()
@@ -663,7 +664,8 @@ internal class StudyRepository(context: Context) : AutoCloseable {
                 put("pack_id", it.packId); put("title", it.title); put("content", it.content)
             }) } })
             put("相关笔记", buildJsonArray { noteRows.forEach { add(buildJsonObject {
-                put("title", it.title); put("body_md", it.body)
+                put("id", it.id); put("title", it.title); put("body_md", it.body)
+                put("node_id", it.nodeId?.let(::JsonPrimitive) ?: JsonNull)
             }) } })
             put("主题文字资料", buildJsonArray { textFiles.forEach(::add) })
             put("可选沙盒资料", buildJsonArray { availableFiles.forEach { row ->
@@ -714,6 +716,20 @@ $data"""
         add(createGraphToolDefinition)
         add(updateGraphNodeToolDefinition)
         add(updateMasteryToolDefinition)
+        add(functionTool("manage_notes", "管理当前主题的 Markdown 笔记。list 可按关键词或节点筛选，read 按 ID 读取全文。用户要求保存时用 create，从当前图谱选最贴合的已有节点并传入 node_id；没有合适节点时留空。update 只提交要修改的字段，省略 node_id 保留挂载，设为 null 取消挂载。用户明确要求删除时才用 delete。read、update、delete 使用实际笔记 ID；不确定目标时先查找，避免猜测。",
+            buildJsonObject {
+                put("action", enumSchema(listOf("list", "read", "create", "update", "delete")))
+                put("note_id", stringSchema("笔记 ID"))
+                put("query", stringSchema("标题或正文关键词"))
+                put("offset", graphInteger("下一页起始位置", 0, Int.MAX_VALUE))
+                put("title", stringSchema("笔记标题"))
+                put("body_md", stringSchema("Markdown 正文"))
+                put("node_id", buildJsonObject {
+                    put("type", buildJsonArray { add(JsonPrimitive("string")); add(JsonPrimitive("null")) })
+                    put("description", "当前图谱中的节点 ID，null 表示不挂载")
+                })
+                put("is_favorite", buildJsonObject { put("type", "boolean") })
+            }, listOf("action")))
         add(drawingDefinition)
         add(functionTool(StudyWebSearch.TOOL, "联网搜索与当前学习内容有关的公开信息，返回标题、链接和摘要。",
             buildJsonObject { put("query", stringSchema("搜索关键词")) }, listOf("query")))
@@ -868,6 +884,7 @@ $data"""
             }
             "manage_sandbox_scripts" -> manageScriptsTool(topicId, field("action").orEmpty(), body)
             "manage_learning_materials" -> manageMaterialsTool(topicId, enabledPacks, field("action").orEmpty(), body)
+            "manage_notes" -> manageNotesTool(topicId, body).toString()
             else -> error("不支持的工具：$name")
         }
     }
@@ -1282,17 +1299,98 @@ $data"""
 
     fun notes(topicId: String): List<StudyNote> = read("notes", "topic_id" to topicId).map { row ->
         StudyNote(row.string("id"), row.string("title"), row.string("body_md"),
-            row["is_favorite"]?.jsonPrimitive?.intOrNull == 1)
+            row["is_favorite"]?.jsonPrimitive?.intOrNull == 1, row["node_id"]?.jsonPrimitive?.contentOrNull)
     }
 
-    fun saveNote(topicId: String, noteId: String?, title: String, body: String, favorite: Boolean) {
-        if (noteId == null) create("notes", "topic_id" to topicId, "title" to title,
-            "body_md" to body, "is_favorite" to if (favorite) 1 else 0)
-        else change("notes", "id" to noteId, "title" to title, "body_md" to body,
-            "is_favorite" to if (favorite) 1 else 0)
+    private fun note(topicId: String, noteId: String): StudyNote =
+        requireNotNull(notes(topicId).find { it.id == noteId }) { "找不到当前主题中的笔记。" }
+
+    private fun validateNoteNode(topicId: String, nodeId: String?) {
+        require(nodeId == null || read("graph_nodes", "topic_id" to topicId, "id" to nodeId).isNotEmpty()) {
+            "找不到当前主题中的图谱节点。"
+        }
     }
 
+    fun saveNote(topicId: String, noteId: String?, title: String, body: String, favorite: Boolean, nodeId: String? = null): StudyNote {
+        require(title.isNotBlank()) { "笔记标题不能为空。" }
+        validateNoteNode(topicId, nodeId)
+        if (noteId != null) note(topicId, noteId)
+        val id = noteId ?: UUID.randomUUID().toString()
+        val values = buildJsonObject {
+            put("id", id)
+            if (noteId == null) put("topic_id", topicId)
+            put("title", title.trim())
+            put("body_md", body)
+            put("is_favorite", if (favorite) 1 else 0)
+            put("node_id", nodeId?.let(::JsonPrimitive) ?: JsonNull)
+        }
+        core.write(WriteRequest(module, "notes", if (noteId == null) WriteOp.CREATE else WriteOp.UPDATE, values))
+        return note(topicId, id)
+    }
+
+    fun deleteNote(topicId: String, noteId: String) {
+        note(topicId, noteId)
+        delete("notes", "id" to noteId)
+    }
+
+    @Suppress("unused")
     fun deleteNote(noteId: String) = delete("notes", "id" to noteId)
+
+    private fun StudyNote.toolData(includeBody: Boolean) = buildJsonObject {
+        put("id", id)
+        put("title", title)
+        put("node_id", nodeId?.let(::JsonPrimitive) ?: JsonNull)
+        put("is_favorite", favorite)
+        if (includeBody) put("body_md", body)
+    }
+
+    internal fun manageNotesTool(topicId: String, body: JsonObject): JsonObject {
+        fun field(name: String) = body[name]?.jsonPrimitive?.contentOrNull
+        val action = field("action")
+        val nodeId = field("node_id")
+        if (action == "list") {
+            validateNoteNode(topicId, nodeId)
+            val query = field("query").orEmpty().trim()
+            val offset = body["offset"]?.jsonPrimitive?.intOrNull ?: 0
+            require(offset >= 0) { "起始位置不能为负数。" }
+            val matches = notes(topicId).filter {
+                (nodeId == null || it.nodeId == nodeId) && (it.title + "\n" + it.body).contains(query, ignoreCase = true)
+            }.sortedWith(compareBy(StudyNote::title, StudyNote::id)).drop(offset)
+            return buildJsonObject {
+                put("notes", buildJsonArray { matches.take(30).forEach { add(it.toolData(false)) } })
+                put("next_offset", if (matches.size > 30) JsonPrimitive(offset + 30) else JsonNull)
+            }
+        }
+        val favorite = body["is_favorite"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull()
+        if (action == "create") {
+            return saveNote(topicId, null, field("title").orEmpty(), field("body_md").orEmpty(), favorite ?: false, nodeId).toolData(true)
+        }
+        val noteId = requireNotNull(field("note_id")) { "请提供当前主题中的笔记 ID。" }
+        return when (action) {
+            "read" -> note(topicId, noteId).toolData(true)
+            "update" -> {
+                note(topicId, noteId)
+                validateNoteNode(topicId, nodeId)
+                val values = buildJsonObject {
+                    put("id", noteId)
+                    field("title")?.let { title ->
+                        require(title.isNotBlank()) { "笔记标题不能为空。" }
+                        put("title", title.trim())
+                    }
+                    field("body_md")?.let { put("body_md", it) }
+                    favorite?.let { put("is_favorite", if (it) 1 else 0) }
+                    if ("node_id" in body) put("node_id", nodeId?.let(::JsonPrimitive) ?: JsonNull)
+                }
+                if (values.size > 1) core.write(WriteRequest(module, "notes", WriteOp.UPDATE, values))
+                note(topicId, noteId).toolData(true)
+            }
+            "delete" -> {
+                deleteNote(topicId, noteId)
+                buildJsonObject { put("id", noteId); put("deleted", true) }
+            }
+            else -> error("不支持的笔记操作。")
+        }
+    }
 
     fun knowledgeFiles(topicId: String): List<KnowledgeFile> = read("files", "topic_id" to topicId)
         .filter { it["conversation_id"]?.jsonPrimitive?.contentOrNull == null }

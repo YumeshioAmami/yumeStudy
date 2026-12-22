@@ -12,7 +12,7 @@ type Props = { topic: Topic; graph: Graph | null; refresh: () => Promise<void>; 
 
 const emptyNodes: GraphNode[] = [];
 
-export function GraphView({ topic, graph, routes, refresh, report }: Props & { routes: Route[] }) {
+export function GraphView({ topic, graph, routes, notes, refresh, report }: Props & { routes: Route[]; notes: Note[] }) {
   const [chosen, setChosen] = useState('');
   const [showRoute, setShowRoute] = useState(false);
   const [focusRequest, setFocusRequest] = useState<{ id: string } | null>(null);
@@ -80,6 +80,13 @@ export function GraphView({ topic, graph, routes, refresh, report }: Props & { r
       <div className="mastery-list">{node.items.map(item => <div className="mastery-item" key={item.id}>
         <span>{item.content}</span><div className="mastery-value"><i style={{ width: Math.round(item.mastery * 100) + '%' }} /><small>{Math.round(item.mastery * 100)}%</small></div>
       </div>)}</div>
+      {notes.some(note => note.node_id === node.id) && <details>
+        <summary>关联笔记</summary>
+        {notes.filter(note => note.node_id === node.id).map(note => <details key={note.id}>
+          <summary>{note.title}</summary>
+          <Markdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>{note.body_md}</Markdown>
+        </details>)}
+      </details>}
     </div>}
     {editor && <form className="editor graph-details" key={editor + chosen} onSubmit={submit}>
       {(editor === 'new' || editor === 'edit') && <>

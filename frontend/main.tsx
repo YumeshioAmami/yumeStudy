@@ -36,6 +36,7 @@ const toolLabels: Partial<Record<string, string>> = {
   manage_sandbox_scripts: '脚本管理', run_code: '代码沙盒', manage_learning_materials: '学习参考管理',
   simulate_particle_motion: '质点运动与追及',
   rename_conversation: '更新对话标题',
+  manage_notes: '笔记管理',
 };
 
 function fileUrl(file: Attachment) {
@@ -662,7 +663,7 @@ function App() {
             '对话': <><div className="lesson"><div className="lesson-content">{messages.map(message => <ChatMessage message={message} key={message.id} />)}{partial && <ChatMessage pending={pendingArtifacts} message={{ id: 'pending', role: 'assistant', content: partial, attachments: pendingArtifacts.map(result => result.file) }} />}{!messages.length && !partial && !activity && <div className="chat-empty" aria-hidden="true" />}{sending && <div className={'tool-status ' + (typeof activity === 'object' ? activity.status : 'running')} role="status"><span className="tool-indicator" aria-hidden="true" />{typeof activity !== 'object' ? (activity || '正在生成回复…') : activity.status === 'running' ? (activity.name === '质点运动与追及' ? '正在计算运动读数并生成位移—时间图…' : `正在使用${activity.name}…`) : activity.status === 'failed' ? `${activity.name}调用失败，正在继续解答…` : `${activity.name}已完成，正在整理结果…`}</div>}<div ref={bottom} /></div></div>
           {conversation && <form className="composer" onSubmit={submitMessage}>{attachments.length > 0 && <div className="pending">{attachments.map((file,index)=><button type="button" key={index} onClick={() => setAttachments(list=>list.filter((_,i)=>i!==index))}>{file.name} ×</button>)}</div>}<textarea aria-label="消息" placeholder="想学什么？" value={draft} disabled={sending} onChange={event=>setDraft(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();event.currentTarget.form?.requestSubmit();}}}/><div className="composer-actions"><label className="upload">添加附件<input type="file" multiple disabled={sending} onChange={event=>{setAttachments(items=>[...items,...Array.from(event.target.files||[])]);event.target.value='';}}/></label>{sending ? <button type="button" className="send-button" onClick={()=>activeSend.current?.abort()}>停止生成</button> : <button type="submit" className="send-button" disabled={!draft.trim()&&!attachments.length}>发送</button>}</div></form>}
         </>,
-            '图谱': <GraphView key={topic.id} topic={topic} graph={graph} routes={routes} refresh={() => refreshTopic(topic.id)} report={report} />,
+            '图谱': <GraphView key={topic.id} topic={topic} graph={graph} routes={routes} notes={notes} refresh={() => refreshTopic(topic.id)} report={report} />,
             '笔记': <NotesView key={topic.id} topic={topic} graph={graph} notes={notes} refresh={() => refreshTopic(topic.id)} report={report} />,
             '知识库': <section className="panel">
               <div className="panel-head"><label className="upload">上传资料<input type="file" multiple onChange={event => { void addReferences(event.target.files); }} /></label></div>

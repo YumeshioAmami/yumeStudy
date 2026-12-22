@@ -27,6 +27,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.automirrored.outlined.StickyNote2
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
@@ -176,6 +180,17 @@ private fun StudyApp(repository: StudyRepository, replies: ReplyTasks) {
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
+        }, bottomBar = {
+            if (page == Page.Workspace && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0) {
+                val tabs = listOf("对话" to Icons.Outlined.ChatBubbleOutline, "图谱" to Icons.Outlined.AccountTree,
+                    "笔记" to Icons.AutoMirrored.Outlined.StickyNote2, "知识库" to Icons.Outlined.FolderOpen)
+                NavigationBar {
+                    tabs.forEachIndexed { index, (label, icon) ->
+                        NavigationBarItem(selected = tab == index, onClick = { tab = index },
+                            icon = { Icon(icon, null) }, label = { Text(label) })
+                    }
+                }
+            }
         }) { padding ->
             when (page) {
                 Page.Partners -> PartnerList(partners, padding,
@@ -186,7 +201,7 @@ private fun StudyApp(repository: StudyRepository, replies: ReplyTasks) {
                     { topicId = it.id; tab = 0 },
                     { editTopic = it; dialog = "editTopic" },
                     { editTopic = it; dialog = "deleteTopic" })
-                Page.Workspace -> Workspace(tab, { tab = it }, topic, repository, replies, workspaceRevision, padding) { refresh() }
+                Page.Workspace -> Workspace(tab, checkNotNull(topic), repository, replies, workspaceRevision, padding) { refresh() }
             }
             when (dialog) {
                 "settings" -> SettingsDialog(dark, { dark = it; repository.darkTheme = it }, palette,
@@ -313,18 +328,14 @@ private fun TopicList(partner: Partner?, padding: PaddingValues, open: (Topic) -
 }
 
 @Composable
-private fun Workspace(tab: Int, onTab: (Int) -> Unit, topic: Topic?, repository: StudyRepository,
+private fun Workspace(tab: Int, topic: Topic, repository: StudyRepository,
     replies: ReplyTasks, revision: Int, padding: PaddingValues, onChanged: () -> Unit) {
-    val tabs = listOf("对话", "图谱", "笔记", "知识库")
-    Column(Modifier.fillMaxSize().padding(padding)) {
-        TabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
-            tabs.forEachIndexed { index, label -> Tab(tab == index, { onTab(index) }, text = { Text(label) }) }
-        }
+    Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
         when (tab) {
-            0 -> ConversationView(topic?.selectedConversation, repository, replies, revision)
-            1 -> if (topic != null) GraphPanel(topic, repository, revision) { onChanged() }
-            2 -> if (topic != null) NotesView(topic, repository, revision)
-            3 -> if (topic != null) KnowledgeFilesView(topic, repository, revision)
+            0 -> ConversationView(topic.selectedConversation, repository, replies, revision)
+            1 -> GraphPanel(topic, repository, revision, onChanged)
+            2 -> NotesView(topic, repository, revision)
+            3 -> KnowledgeFilesView(topic, repository, revision)
         }
     }
 }
@@ -334,6 +345,7 @@ private fun GraphPanel(topic: Topic, repository: StudyRepository, revision: Int,
     val nodes = remember(topic.id, revision) { repository.graphNodes(topic.id) }
     val edges = remember(topic.id, revision) { repository.graphEdges(topic.id) }
     val routes = remember(topic.id, revision) { repository.routes(topic.id) }
+    val notes = remember(topic.id, revision) { repository.notes(topic.id) }
     val activeRoute = routes.firstOrNull { it.id == topic.activeRouteId }
     var manageRoutes by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
@@ -349,6 +361,7 @@ private fun GraphPanel(topic: Topic, repository: StudyRepository, revision: Int,
             nodes = nodes,
             edges = edges,
             selectedRoute = activeRoute,
+            notes = notes,
             modifier = Modifier.weight(1f),
             onSaveNode = { existing, title, parentId, difficulty, items ->
                 repository.saveGraphNode(topic.id, existing?.id, title, parentId, difficulty, items)
@@ -446,6 +459,7 @@ private fun RouteEditorDialog(route: LearningRoute?, nodes: List<KnowledgeNode>,
 @Composable
 private fun NotesView(topic: Topic, repository: StudyRepository, revision: Int) {
     var notes by remember(topic.id, revision) { mutableStateOf(repository.notes(topic.id)) }
+    val nodes = remember(topic.id, revision) { repository.graphNodes(topic.id) }
     var editing by remember { mutableStateOf<StudyNote?>(null) }
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<StudyNote?>(null) }
@@ -466,6 +480,9 @@ private fun NotesView(topic: Topic, repository: StudyRepository, revision: Int) 
             Row(Modifier.fillMaxWidth().clickable { editing = note }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(note.title, fontWeight = FontWeight.Medium)
+                    nodes.find { it.id == note.nodeId }?.let { node ->
+                        Text(node.title, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+                    }
                     Text(note.body.lineSequence().firstOrNull().orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
                         maxLines = 1, modifier = Modifier.padding(top = 4.dp))
                 }
@@ -480,8 +497,8 @@ private fun NotesView(topic: Topic, repository: StudyRepository, revision: Int) 
         }
     }
     if (creating || editing != null) {
-        NoteDialog(editing, { title, body, favorite ->
-            repository.saveNote(topic.id, editing?.id, title, body, favorite)
+        NoteDialog(editing, nodes, { title, body, favorite, nodeId ->
+            repository.saveNote(topic.id, editing?.id, title, body, favorite, nodeId)
             refresh()
             creating = false
             editing = null
@@ -489,27 +506,40 @@ private fun NotesView(topic: Topic, repository: StudyRepository, revision: Int) 
     }
     deleting?.let { note ->
         AlertDialog(onDismissRequest = { deleting = null }, title = { Text("删除「${note.title}」？") },
-            confirmButton = { TextButton(onClick = { repository.deleteNote(note.id); refresh(); deleting = null }) { Text("删除") } },
+            confirmButton = { TextButton(onClick = { repository.deleteNote(topic.id, note.id); refresh(); deleting = null }) { Text("删除") } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("取消") } })
     }
 }
 
 @Composable
-private fun NoteDialog(note: StudyNote?, save: (String, String, Boolean) -> Unit, dismiss: () -> Unit) {
+private fun NoteDialog(note: StudyNote?, nodes: List<KnowledgeNode>, save: (String, String, Boolean, String?) -> Unit, dismiss: () -> Unit) {
     var title by remember(note) { mutableStateOf(note?.title.orEmpty()) }
     var body by remember(note) { mutableStateOf(note?.body.orEmpty()) }
     var favorite by remember(note) { mutableStateOf(note?.favorite ?: false) }
+    var nodeId by remember(note) { mutableStateOf(note?.nodeId) }
+    var chooseNode by remember { mutableStateOf(false) }
     AlertDialog(onDismissRequest = dismiss, title = { Text(if (note == null) "新建笔记" else "编辑笔记") }, text = {
         Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
             OutlinedTextField(title, { title = it }, label = { Text("标题") }, singleLine = true)
             OutlinedTextField(body, { body = it }, label = { Text("Markdown 正文") }, minLines = 5,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+            if (nodes.isNotEmpty()) Box {
+                TextButton(onClick = { chooseNode = true }) {
+                    Text("挂载节点：${nodes.find { it.id == nodeId }?.title ?: "未挂载"}")
+                }
+                DropdownMenu(chooseNode, { chooseNode = false }) {
+                    DropdownMenuItem(text = { Text("未挂载") }, onClick = { nodeId = null; chooseNode = false })
+                    nodes.forEach { node ->
+                        DropdownMenuItem(text = { Text(node.title) }, onClick = { nodeId = node.id; chooseNode = false })
+                    }
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(favorite, { favorite = it })
                 Text("收藏")
             }
         }
-    }, confirmButton = { TextButton(enabled = title.isNotBlank(), onClick = { save(title.trim(), body, favorite) }) { Text("保存") } },
+    }, confirmButton = { TextButton(enabled = title.isNotBlank(), onClick = { save(title.trim(), body, favorite, nodeId) }) { Text("保存") } },
         dismissButton = { TextButton(onClick = dismiss) { Text("取消") } })
 }
 
