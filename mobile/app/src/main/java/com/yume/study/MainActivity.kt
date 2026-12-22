@@ -176,6 +176,11 @@ private fun StudyApp(repository: StudyRepository, replies: ReplyTasks) {
                             })
                         }
                     }
+                    if (page == Page.Workspace && topic?.packs?.isNotEmpty() == true) {
+                        IconButton(onClick = { dialog = "topicMaterials" }) {
+                            Icon(Icons.Outlined.AccountTree, "工具包学习材料")
+                        }
+                    }
                     IconButton(onClick = { dialog = "settings" }) { Icon(Icons.Outlined.Settings, "设置") }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -208,6 +213,7 @@ private fun StudyApp(repository: StudyRepository, replies: ReplyTasks) {
                     { palette = it; repository.palette = it }, { dialog = "model" },
                     { dialog = "ecosystem" }, { dialog = "about" }) { dialog = null }
                 "about" -> AboutDialog(updateStatus, checkingUpdate, { updateScope.launch { checkUpdate(true) } }) { dialog = "settings" }
+                "topicMaterials" -> topic?.let { TopicMaterialsDialog(it, repository) { dialog = null } }
                 "model" -> ModelDialog(repository.modelConfiguration(), { configuration ->
                     repository.saveModelConfiguration(configuration)
                     dialog = "settings"
@@ -548,154 +554,178 @@ private fun NoteDialog(note: StudyNote?, nodes: List<KnowledgeNode>, save: (Stri
 private fun KnowledgeFilesView(topic: Topic, repository: StudyRepository, revision: Int) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var files by remember(topic.id, revision) { mutableStateOf(repository.knowledgeFiles(topic.id)) }
-    var scripts by remember(topic.id, revision) { mutableStateOf(repository.scripts(topic.id)) }
-    var materials by remember(topic.id, revision) { mutableStateOf(repository.packMaterials(topic.id)) }
-    var editingMaterial by remember { mutableStateOf<PackMaterial?>(null) }
-    var materialKind by remember { mutableStateOf("") }
-    var editingScript by remember { mutableStateOf<SandboxScript?>(null) }
-    var scriptDialogOpen by remember { mutableStateOf(false) }
-    var deletingScript by remember { mutableStateOf<SandboxScript?>(null) }
+    var entries by remember(topic.id, revision) { mutableStateOf(repository.knowledgeFiles(topic.id)) }
+    var folder by rememberSaveable(topic.id) { mutableStateOf("") }
+    val folders = entries.filter { it.mimeType == FOLDER_MIME }
+    val current = folder.takeIf { path -> folders.any { it.path == path } }.orEmpty()
+    val visible = entries.filter { it.folder == current }
+        .sortedWith(compareBy<KnowledgeFile> { it.mimeType != FOLDER_MIME }.thenBy { it.name })
+    var newName by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<KnowledgeFile?>(null) }
+    var moving by remember { mutableStateOf<KnowledgeFile?>(null) }
+    var exporting by remember { mutableStateOf<KnowledgeFile?>(null) }
+    var viewingScript by remember { mutableStateOf<SandboxScript?>(null) }
     var error by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
+
+    fun update(action: () -> Unit) {
+        error = ""
+        try {
+            action()
+            entries = repository.knowledgeFiles(topic.id)
+        } catch (failure: IllegalArgumentException) {
+            error = failure.message ?: "操作失败"
+        }
+    }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) scope.launch {
             loading = true
             error = ""
             try {
-                val stored = WorkspaceAssetStore.saveDocument(context, uri)
-                withContext(Dispatchers.IO) {
-                    repository.addKnowledgeFile(topic.id, stored.assetId, stored.assetId, stored.name, stored.mime)
+                for (uri in uris) {
+                    val stored = WorkspaceAssetStore.saveDocument(context, uri)
+                    withContext(Dispatchers.IO) {
+                        repository.addKnowledgeFile(topic.id, stored.assetId, stored.assetId, stored.name, stored.mime, current)
+                    }
                 }
-                files = repository.knowledgeFiles(topic.id)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (failure: Exception) {
-                error = failure.message ?: "导入资料失败"
+                error = failure.message ?: "导入文件失败"
             } finally {
+                entries = repository.knowledgeFiles(topic.id)
                 loading = false
             }
         }
     }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val entry = exporting
+        exporting = null
+        if (uri != null && entry != null) scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val bytes = repository.knowledgeFileBytes(entry) ?: error("文件尚未同步到本机。")
+                    val sink = context.contentResolver.openOutputStream(uri) ?: error("无法保存文件。")
+                    sink.use { it.write(bytes) }
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                error = failure.message ?: "保存文件失败"
+            }
+        }
+    }
+
+    BackHandler(current.isNotEmpty()) { folder = current.substringBeforeLast('/', "") }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp)) {
         item {
+            Text(current.ifEmpty { "知识库" }, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+            Row {
+                if (current.isNotEmpty()) TextButton(onClick = { folder = current.substringBeforeLast('/', "") }) { Text("上一级") }
+                TextButton(enabled = !loading, onClick = { newName = "" }) { Text("新建文件夹") }
+                TextButton(enabled = !loading, onClick = { picker.launch(arrayOf("*/*")) }) { Text("上传文件") }
+            }
+            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+        if (visible.isEmpty()) item { Text("此文件夹为空。", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        items(visible, key = { it.id }) { entry ->
+            val directory = entry.mimeType == FOLDER_MIME
+            var menu by remember { mutableStateOf(false) }
+            fun export() {
+                exporting = entry
+                save.launch(entry.name)
+            }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("知识库", fontSize = 21.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                IconButton(enabled = !loading, onClick = { picker.launch(arrayOf("*/*")) }) { Icon(Icons.Outlined.Add, "添加资料", tint = MaterialTheme.colorScheme.primary) }
-            }
-            Text("属于主题「${topic.name}」", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(bottom = 14.dp))
-            Text("资料", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-        }
-        if (files.isEmpty()) item { Text(if (loading) "正在导入…" else "当前主题还没有资料", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(vertical = 12.dp)) }
-        items(files, key = { it.id }) { file ->
-            var menu by remember(file.id) { mutableStateOf(false) }
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(file.name, fontWeight = FontWeight.Medium)
-                    Text(file.mimeType, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
+                TextButton(onClick = {
+                    if (directory) folder = entry.path else export()
+                }, modifier = Modifier.weight(1f)) {
+                    if (directory) Icon(Icons.Outlined.FolderOpen, null, Modifier.padding(end = 8.dp))
+                    Text(entry.name, modifier = Modifier.weight(1f))
                 }
                 Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "资料操作", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "文件操作") }
                     DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem(text = { Text("移除资料") }, leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null) }, onClick = { menu = false; deleting = file })
+                        entry.script?.let { script ->
+                            DropdownMenuItem(text = { Text("查看脚本") }, onClick = { menu = false; viewingScript = script })
+                        }
+                        if (!directory && folders.isNotEmpty()) {
+                            DropdownMenuItem(text = { Text("移动到") }, onClick = { menu = false; moving = entry })
+                        }
+                        DropdownMenuItem(text = { Text("移除") }, onClick = { menu = false; deleting = entry })
                     }
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
-        item {
-            if (topic.packs.isNotEmpty()) {
-                Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("工具包学习材料", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { editingMaterial = null; materialKind = "configuration" }) {
-                        Icon(Icons.Outlined.Add, "添加学习材料", tint = MaterialTheme.colorScheme.primary)
-                    }
-                }
-                Text("配置和流程会随主题同步", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-            }
-        }
-        items(materials, key = { it.id }) { material ->
-            var menu by remember(material.id) { mutableStateOf(false) }
-            Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(material.title, fontWeight = FontWeight.Medium)
-                    Text(if (material.kind == "configuration") "学习配置" else "学习流程 · ${material.content["applies_to"]?.jsonPrimitive?.contentOrNull.orEmpty()}",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
-                }
-                Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "学习材料操作", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem(text = { Text("编辑") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { menu = false; editingMaterial = material })
-                        DropdownMenuItem(text = { Text("删除") }, leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null) }, onClick = {
-                            menu = false
-                            repository.deletePackMaterial(material.id)
-                            materials = repository.packMaterials(topic.id)
-                        })
-                    }
-                }
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        }
-        item {
-            Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("代码沙盒", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                IconButton(onClick = { editingScript = null; scriptDialogOpen = true }) {
-                    Icon(Icons.Outlined.Add, "新建脚本", tint = MaterialTheme.colorScheme.primary)
-                }
-            }
-            if (scripts.isEmpty()) Text("此主题还没有保存的脚本", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(vertical = 12.dp))
-        }
-        items(scripts, key = { it.id }) { script ->
-            var menu by remember(script.id) { mutableStateOf(false) }
-            Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(script.name, fontWeight = FontWeight.Medium)
-                    Text(script.description, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
-                }
-                Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "脚本操作", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem(text = { Text("编辑") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = {
-                            menu = false; editingScript = script; scriptDialogOpen = true
-                        })
-                        DropdownMenuItem(text = { Text("删除") }, leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null) }, onClick = {
-                            menu = false; deletingScript = script
-                        })
-                    }
-                }
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        }
-        if (error.isNotBlank()) item { Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp)) }
+        if (error.isNotBlank()) item { Text(error, color = MaterialTheme.colorScheme.error) }
     }
-    deleting?.let { file ->
-        AlertDialog(onDismissRequest = { deleting = null }, title = { Text("移除「${file.name}」？") },
-            confirmButton = { TextButton(onClick = { repository.deleteKnowledgeFile(file.id); files = repository.knowledgeFiles(topic.id); deleting = null }) { Text("移除") } },
+    newName?.let { name ->
+        AlertDialog(onDismissRequest = { newName = null }, title = { Text("新建文件夹") },
+            text = { OutlinedTextField(name, { newName = it }, label = { Text("名称") }, singleLine = true) },
+            confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = {
+                update { repository.createKnowledgeFolder(topic.id, current, name); newName = null }
+                if (error.isNotBlank()) newName = null
+            }) { Text("创建") } },
+            dismissButton = { TextButton(onClick = { newName = null }) { Text("取消") } })
+    }
+    deleting?.let { entry ->
+        AlertDialog(onDismissRequest = { deleting = null }, title = { Text("移除「${entry.name}」？") },
+            confirmButton = { TextButton(onClick = {
+                deleting = null
+                update { repository.removeKnowledgeEntry(topic.id, entry.id) }
+            }) { Text("移除") } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("取消") } })
     }
-    deletingScript?.let { script ->
-        AlertDialog(onDismissRequest = { deletingScript = null }, title = { Text("删除脚本「${script.name}」？") },
-            confirmButton = { TextButton(onClick = {
-                repository.deleteScript(script.id)
-                scripts = repository.scripts(topic.id)
-                deletingScript = null
-            }) { Text("删除") } },
-            dismissButton = { TextButton(onClick = { deletingScript = null }) { Text("取消") } })
+    moving?.let { entry ->
+        AlertDialog(onDismissRequest = { moving = null }, title = { Text("移动到") }, text = {
+            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+                (listOf("") + folders.map { it.path }.sorted()).filter { it != entry.folder }.forEach { destination ->
+                    TextButton(onClick = {
+                        moving = null
+                        update { repository.moveKnowledgeFile(topic.id, entry.id, destination) }
+                    }) { Text(destination.ifEmpty { "根目录" }) }
+                }
+            }
+        }, confirmButton = {}, dismissButton = { TextButton(onClick = { moving = null }) { Text("取消") } })
     }
-    if (scriptDialogOpen) ScriptDialog(editingScript, save = { name, description, inputs, code ->
-        repository.saveScript(topic.id, editingScript, name, description, inputs, code)
-        scripts = repository.scripts(topic.id)
-        editingScript = null
-        scriptDialogOpen = false
-    }, dismiss = { scriptDialogOpen = false; editingScript = null })
-    if (topic.packs.isNotEmpty() && (editingMaterial != null || materialKind.isNotBlank())) {
-        PackMaterialDialog(topic.packs, editingMaterial, if (editingMaterial == null) materialKind else editingMaterial!!.kind,
-            repository.toolPackNames(),
+    viewingScript?.let { script ->
+        ScriptDialog(script, save = { name, description, inputs, code ->
+            update { repository.saveScript(topic.id, script, name, description, inputs, code); viewingScript = null }
+        }, dismiss = { viewingScript = null })
+    }
+}
+
+@Composable
+private fun TopicMaterialsDialog(topic: Topic, repository: StudyRepository, dismiss: () -> Unit) {
+    var materials by remember(topic.id) { mutableStateOf(repository.packMaterials(topic.id)) }
+    var selected by remember { mutableStateOf<PackMaterial?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    val material = selected
+    if (creating || material != null) {
+        PackMaterialDialog(topic.packs, material, material?.kind ?: "configuration", repository.toolPackNames(),
             save = { packId, kind, title, content ->
-                repository.savePackMaterial(topic.id, editingMaterial, packId, kind, title, content)
+                repository.savePackMaterial(topic.id, material, packId, kind, title, content)
                 materials = repository.packMaterials(topic.id)
-                editingMaterial = null
-                materialKind = ""
-            }, dismiss = { editingMaterial = null; materialKind = "" })
+                selected = null
+                creating = false
+            }, dismiss = { selected = null; creating = false })
+    } else {
+        AlertDialog(onDismissRequest = dismiss, title = { Text("工具包学习材料") }, text = {
+            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+                materials.forEach { item ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { selected = item }, modifier = Modifier.weight(1f)) { Text(item.title) }
+                        IconButton(onClick = {
+                            repository.deletePackMaterial(item.id)
+                            materials = repository.packMaterials(topic.id)
+                        }) { Icon(Icons.Outlined.DeleteOutline, "移除学习材料") }
+                    }
+                }
+                if (materials.isEmpty()) Text("暂无学习材料。")
+            }
+        }, confirmButton = { TextButton(onClick = { creating = true }) { Text("添加") } },
+            dismissButton = { TextButton(onClick = dismiss) { Text("完成") } })
     }
 }
 

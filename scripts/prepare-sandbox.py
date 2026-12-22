@@ -13,6 +13,6 @@ for pattern in ("python.exe", "*.dll", "LICENSE.txt"):
 for name in ("Lib", "DLLs"):
     copytree(source / name, target / name, dirs_exist_ok=True,
              ignore=ignore_patterns("site-packages", "__pycache__", "test", "tests"))
-dependencies = ["python-docx>=1.1,<2", "reportlab>=4,<6", "pillow>=11,<14"]
+dependencies = ["python-docx>=1.1,<2", "python-pptx==1.0.2", "pypdf==6.12.0", "reportlab>=4,<6", "pillow>=11,<14"]
 run([sys.executable, "-m", "pip", "install", "--upgrade",
      "--target", str(target / "Lib" / "site-packages"), *dependencies], check=True)

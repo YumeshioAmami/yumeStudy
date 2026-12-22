@@ -12,7 +12,7 @@ from .legacy_ppt import slide_text
 def excerpt(store, file, query):
     path = store.files / file["storage_path"]
     suffix = Path(file["name"]).suffix.lower()
-    if suffix in {".txt", ".md", ".csv"}:
+    if suffix in {".txt", ".md", ".csv", ".py", ".json"}:
         snippets = path.read_text(encoding="utf-8", errors="replace").splitlines()
     elif suffix == ".pdf":
         snippets = [

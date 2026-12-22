@@ -21,6 +21,14 @@ class Named(BaseModel):
     title: str = Field(min_length=1)
 
 
+class LibraryLocation(BaseModel):
+    folder: str = ""
+
+
+class LibraryFolder(LibraryLocation):
+    name: str = Field(min_length=1, max_length=120)
+
+
 class Partner(BaseModel):
     name: str = Field(min_length=1)
     personality: str = ""

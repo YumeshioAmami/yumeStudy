@@ -27,14 +27,22 @@ import java.util.zip.ZipInputStream
 @RunWith(AndroidJUnit4::class)
 class SandboxRuntimeTest {
     @Test
-    fun createsDocxAndPdfFromSelectedInputsAndStartsTheNextRunFresh() = runBlocking {
+    fun createsEditablePptxDocxAndPdfFromSelectedInputsAndStartsTheNextRunFresh() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val code = """
             import json
             from pathlib import Path
             from docx import Document
             from reportlab.pdfgen import canvas
+            from reportlab.pdfbase import pdfmetrics
+            from reportlab.pdfbase.cidfonts import UnicodeCIDFont
             from PIL import Image
+            from pptx import Presentation
+            from pptx.chart.data import CategoryChartData
+            from pptx.enum.chart import XL_CHART_TYPE
+            from pptx.enum.shapes import MSO_SHAPE
+            from pptx.util import Inches
+            from pypdf import PdfReader
             import js
             assert not hasattr(js, "fetch")
             manifest = json.loads(Path("inputs.json").read_text())
@@ -44,9 +52,22 @@ class SandboxRuntimeTest {
             doc.add_paragraph(content)
             doc.save("output/物理.docx")
             pdf = canvas.Canvas("output/读数.pdf")
-            pdf.drawString(40, 750, "Velocity 4 m/s")
+            pdfmetrics.registerFont(UnicodeCIDFont("STSong-Light"))
+            pdf.setFont("STSong-Light", 16)
+            pdf.drawString(40, 750, content)
             pdf.save()
+            assert content in PdfReader("output/读数.pdf").pages[0].extract_text()
             Image.new("RGB", (4, 4), "green").save("output/图.png")
+            presentation = Presentation()
+            slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+            shape = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.5), Inches(0.5), Inches(5), Inches(1))
+            shape.text = content
+            data = CategoryChartData()
+            data.categories = ["0 s", "1 s", "2 s"]
+            data.add_series("Distance", [0, 4, 8])
+            slide.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(1), Inches(2), Inches(5), Inches(3), data)
+            slide.shapes.add_picture("output/图.png", Inches(6.5), Inches(2), Inches(1))
+            presentation.save("output/运动课件.pptx")
         """.trimIndent()
         val request = buildJsonObject {
             put("code", code)
@@ -64,7 +85,15 @@ class SandboxRuntimeTest {
                 val file = item.jsonObject
                 file.getValue("name").jsonPrimitive.content to Base64.getDecoder().decode(file.getValue("data").jsonPrimitive.content)
             }
-        assertEquals(setOf("物理.docx", "读数.pdf", "图.png"), files.keys)
+        assertEquals(setOf("物理.docx", "读数.pdf", "图.png", "运动课件.pptx"), files.keys)
+        val pptEntries = mutableMapOf<String, String>()
+        ZipInputStream(ByteArrayInputStream(files.getValue("运动课件.pptx"))).use { zip ->
+            generateSequence { zip.nextEntry }.forEach { entry ->
+                pptEntries[entry.name] = if (entry.name == "ppt/slides/slide1.xml") zip.readBytes().decodeToString() else ""
+            }
+        }
+        assertTrue(pptEntries.getValue("ppt/slides/slide1.xml").contains("速度为每秒四米"))
+        assertTrue("ppt/charts/chart1.xml" in pptEntries && "ppt/media/image1.png" in pptEntries)
         val pdfFile = Files.createTempFile(context.cacheDir.toPath(), "physics", ".pdf").toFile()
         try {
             pdfFile.writeBytes(files.getValue("读数.pdf"))
@@ -106,13 +135,20 @@ class SandboxRuntimeTest {
         val script = """
             import json
             from pathlib import Path
+            from pptx import Presentation
             manifest = json.loads(Path("inputs.json").read_text())
             assert [item["name"] for item in manifest] == ["速度.txt", "补充.txt"]
-            Path("output/结果.txt").write_text("，".join(Path(item["path"]).read_text() for item in manifest))
+            text = "，".join(Path(item["path"]).read_text() for item in manifest)
+            Path("output/结果.txt").write_text(text)
+            deck = Presentation()
+            slide = deck.slides.add_slide(deck.slide_layouts[5])
+            slide.shapes.title.text = text
+            deck.save("output/实验课件.pptx")
         """.trimIndent()
         lateinit var scriptId: String
         lateinit var forbiddenScript: String
         lateinit var conversationId: String
+        lateinit var topicId: String
         val server = object : NanoHTTPD(0) {
             override fun serve(session: IHTTPSession): Response {
                 session.headers["content-type"] = "application/json; charset=utf-8"
@@ -149,7 +185,7 @@ class SandboxRuntimeTest {
                 } else {
                     val results = messages.takeLast(4).map { it.jsonObject.getValue("content").jsonPrimitive.content }
                     val files = Json.parseToJsonElement(results[1]).jsonObject.getValue("files").jsonArray
-                    val link = files.single().jsonObject.getValue("markdown").jsonPrimitive.content
+                    val link = files.first().jsonObject.getValue("markdown").jsonPrimitive.content
                     buildJsonObject { put("content", "执行完毕。\n\n$link\n\n" + results.filterIndexed { index, _ -> index != 1 }.joinToString("\n")) }
                 }
                 val response = buildJsonObject {
@@ -168,11 +204,17 @@ class SandboxRuntimeTest {
                 repository.saveTopic(partnerId, null, "光学", emptySet())
                 val topics = repository.partners().single().topics.associateBy { it.name }
                 val current = topics.getValue("力学")
+                topicId = current.id
                 val other = topics.getValue("光学")
-                repository.addKnowledgeFile(current.id, allowed.assetId, allowed.assetId, allowed.name, allowed.mime)
+                repository.createKnowledgeFolder(current.id, "", "实验记录")
+                repository.createKnowledgeFolder(current.id, "实验记录", "第一次")
+                repository.addKnowledgeFile(current.id, allowed.assetId, allowed.assetId, allowed.name, allowed.mime, "实验记录/第一次")
+                assertEquals("实验记录/第一次", repository.knowledgeFiles(current.id).single { it.id == allowed.assetId }.folder)
                 repository.addKnowledgeFile(other.id, forbidden.assetId, forbidden.assetId, forbidden.name, forbidden.mime)
                 repository.appendMessage(checkNotNull(current.selectedConversationId), "", listOf(previous))
                 scriptId = repository.saveScript(current.id, null, "复制读数", "输出读数", "选择速度资料", script)
+                assertEquals("复制读数.py", repository.knowledgeFiles(current.id).single { it.id == scriptId }.name)
+                repository.moveKnowledgeFile(current.id, scriptId, "实验记录")
                 forbiddenScript = repository.saveScript(other.id, null, "其他主题", "其他主题", "", script)
                 repository.newConversation(current.id)
                 conversationId = checkNotNull(repository.partners().single().topics.single { it.id == current.id }.selectedConversationId)
@@ -183,14 +225,26 @@ class SandboxRuntimeTest {
                 val reply = repository.generateAssistant(conversationId)
                 assertEquals(2, Regex("输入文件不属于当前主题或对话").findAll(reply.content).count())
                 assertTrue(reply.content.contains("脚本不属于当前主题"))
-                val attachment = reply.attachments.single()
+                val attachment = reply.attachments.single { it.name == "结果.txt" }
                 assertEquals("结果.txt", attachment.name)
                 assertTrue(reply.content.contains("[打开文件](/api/v1/files/${attachment.id}/content)"))
                 assertEquals("速度为每秒四米，用时两秒", checkNotNull(repository.attachmentFile(attachment)).readText())
                 val messages = repository.messages(conversationId)
                 assertEquals("", messages.first().content)
                 assertEquals(uploaded.assetId, messages.first().attachments.single().id)
-                assertEquals(reply, messages.last())
+                assertEquals(reply.copy(attachments = emptyList()), messages.last().copy(attachments = emptyList()))
+                assertEquals(reply.attachments.toSet(), messages.last().attachments.toSet())
+                repository.moveKnowledgeFile(topicId, allowed.assetId, "")
+                assertEquals("", repository.knowledgeFiles(topicId).single { it.id == allowed.assetId }.folder)
+                assertEquals("实验记录", repository.knowledgeFiles(topicId).single { it.id == scriptId }.folder)
+                val deck = reply.attachments.single { it.name == "实验课件.pptx" }
+                val entry = repository.knowledgeFiles(topicId).single { it.id == deck.id }
+                assertEquals("application/vnd.openxmlformats-officedocument.presentationml.presentation", entry.mimeType)
+                val deckFile = checkNotNull(repository.attachmentFile(deck))
+                assertTrue(deckFile.exists())
+                repository.removeKnowledgeEntry(topicId, deck.id)
+                assertFalse(repository.knowledgeFiles(topicId).any { it.id == deck.id })
+                assertTrue(repository.messages(conversationId).last().attachments.any { it.id == deck.id })
             }
         } finally {
             server.stop()

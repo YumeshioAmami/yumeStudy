@@ -62,12 +62,12 @@ def prepare_assets(store):
 def encode(store, table, row):
     data = {column.name: row[column.name] for column in table.columns if column.name != "storage_path"}
     if table is db.files:
-        data["asset_id"] = row["id"]
+        data["asset_id"] = None if row["mime_type"] == db.FOLDER_MIME else row["id"]
     for column in table.columns:
         name = column.name
         if isinstance(column.type, JSON):
             data[name] = serialized(row[name])
-        elif isinstance(column.type, Boolean):
+        elif isinstance(column.type, Boolean) and row[name] is not None:
             data[name] = int(row[name])
     if table is db.partners:
         data["avatar_url"] = data["avatar_url"] or ""
@@ -75,15 +75,16 @@ def encode(store, table, row):
 
 
 def decode(store, table, row):
-    data = {column.name: row[column.name] for column in table.columns if column.name != "storage_path"}
+    data = {column.name: row.get(column.name) for column in table.columns if column.name != "storage_path"}
     if table is db.files:
-        indexed = asset_index(store).get(row["asset_id"], {})
-        data["storage_path"] = indexed.get("path", row["asset_id"])
+        asset_id = row.get("asset_id") or row["id"]
+        indexed = asset_index(store).get(asset_id, {})
+        data["storage_path"] = indexed.get("path", asset_id)
     for column in table.columns:
         name = column.name
         if name in data and isinstance(column.type, JSON):
             data[name] = json.loads(row[name])
-        elif name in data and isinstance(column.type, Boolean):
+        elif name in data and data[name] is not None and isinstance(column.type, Boolean):
             data[name] = bool(row[name])
     if table is db.partners:
         data["avatar_url"] = data["avatar_url"] or ""

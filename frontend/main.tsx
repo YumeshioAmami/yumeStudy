@@ -8,8 +8,9 @@ import rehypeKatex from 'rehype-katex';
 import type { Element, Root } from 'hast';
 import 'katex/dist/katex.min.css';
 import { api, base, send, upload } from './api';
-import type { Attachment, Conversation, Graph, InlineArtifact, Message, Note, Partner, Route, SandboxScript, SandboxScriptSummary, Topic } from './api';
+import type { Attachment, Conversation, Graph, InlineArtifact, LibraryFile, Message, Note, Partner, Route, Topic } from './api';
 import { GraphView, NotesView } from './views';
+import { KnowledgeFiles } from './knowledge-files';
 import { SyncView } from './sync';
 import { TopicSettings } from './tool-packs';
 import { Animation } from './animation';
@@ -52,37 +53,6 @@ function PartnerAvatar({ partner, className = '' }: { partner: Pick<Partner, 'na
 
 function FileLink({ file }: { file: Attachment }) {
   return <a href={fileUrl(file)} download={file.name}>{file.name}</a>;
-}
-
-function SandboxScriptEntry({ topicId, script }: { topicId: string; script: SandboxScriptSummary }) {
-  const [code, setCode] = useState<string>();
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-
-  async function loadCode() {
-    if (code !== undefined || loading) return;
-    setLoading(true);
-    setError('');
-    try {
-      const result = await api<SandboxScript>('/topics/' + topicId + '/sandbox-scripts/' + script.id);
-      setCode(result.code);
-    } catch (error) {
-      setError(error instanceof Error ? error.message : '读取脚本失败');
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  return <details className="sandbox-script" onToggle={event => {
-    if (event.currentTarget.open) void loadCode();
-  }}>
-    <summary>{script.name}</summary>
-    <p>{script.description}</p>
-    {script.inputs && <p className="secondary">所需输入　{script.inputs}</p>}
-    {loading && <p role="status" className="secondary">正在读取代码…</p>}
-    {error && <p role="alert">{error}</p>}
-    {code !== undefined && <pre><code>{code}</code></pre>}
-  </details>;
 }
 
 const ChatFigures = createContext({
@@ -197,8 +167,7 @@ function App() {
   const [graph, setGraph] = useState<Graph | null>(null);
   const [routes, setRoutes] = useState<Route[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
-  const [files, setFiles] = useState<Attachment[]>([]);
-  const [scripts, setScripts] = useState<SandboxScriptSummary[]>([]);
+  const [files, setFiles] = useState<LibraryFile[]>([]);
   const [attachments, setAttachments] = useState<File[]>([]);
   const [panels, setPanels] = useState<PanelName[]>(['对话']);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -239,13 +208,12 @@ function App() {
   const report = (err: unknown) => setError(err instanceof Error ? err.message : '操作失败');
 
   async function refreshTopic(id: string) {
-    const [record, newGraph, newRoutes, newNotes, newFiles, newScripts] = await Promise.all([
+    const [record, newGraph, newRoutes, newNotes, newFiles] = await Promise.all([
       api<Topic>('/topics/' + id),
       api<Graph | null>('/topics/' + id + '/graph'),
       api<Route[]>('/topics/' + id + '/routes'),
       api<Note[]>('/topics/' + id + '/notes'),
-      api<Attachment[]>('/topics/' + id + '/knowledge-files'),
-      api<SandboxScriptSummary[]>('/topics/' + id + '/sandbox-scripts'),
+      api<LibraryFile[]>('/topics/' + id + '/knowledge-files'),
     ]);
     if (currentTopic.current !== id) return;
     setTopic(record);
@@ -253,7 +221,6 @@ function App() {
     setRoutes(newRoutes);
     setNotes(newNotes);
     setFiles(newFiles);
-    setScripts(newScripts);
   }
 
   async function reloadSyncedWorkspace() {
@@ -316,7 +283,6 @@ function App() {
     setRoutes([]);
     setNotes([]);
     setFiles([]);
-    setScripts([]);
     if (topicId) {
       refreshTopic(topicId).catch(report);
       api<Conversation[]>('/topics/' + topicId + '/conversations').then(records => {
@@ -541,14 +507,6 @@ function App() {
     }
   }
 
-  async function addReferences(selected: FileList | null) {
-    if (!selected) return;
-    try {
-      for (const file of selected) await upload('/topics/' + topicId + '/knowledge-files', file);
-      await refreshTopic(topicId);
-    } catch (err) { report(err); }
-  }
-
   function openSettings() {
     setError('');
     setMenu(false);
@@ -666,16 +624,7 @@ function App() {
         </>,
             '图谱': <GraphView key={topic.id} topic={topic} graph={graph} routes={routes} notes={notes} refresh={() => refreshTopic(topic.id)} report={report} />,
             '笔记': <NotesView key={topic.id} topic={topic} graph={graph} notes={notes} refresh={() => refreshTopic(topic.id)} report={report} />,
-            '知识库': <section className="panel">
-              <div className="panel-head"><label className="upload">上传资料<input type="file" multiple onChange={event => { void addReferences(event.target.files); }} /></label></div>
-              <details className="sandbox-folder" key={topic.id}>
-                <summary>代码沙盒</summary>
-                {scripts.map(script => <SandboxScriptEntry key={script.id + script.updated_at} topicId={topic.id} script={script} />)}
-                {!scripts.length && <p className="secondary">还没有保存的脚本。</p>}
-              </details>
-              {files.map(file => <div className="file-row" key={file.id}><FileLink file={file} /></div>)}
-              {!files.length && <p className="secondary">还没有参考资料。</p>}
-            </section>,
+            '知识库': <KnowledgeFiles key={topic.id} topicId={topic.id} files={files} refresh={() => refreshTopic(topic.id)} report={report} />,
           }}
         </WorkspacePanels>}
       </main>

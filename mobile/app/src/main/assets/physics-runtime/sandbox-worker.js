@@ -8,6 +8,9 @@ self.onmessage = async ({ data: { args } }) => {
       'lxml', 'pillow', 'typing-extensions',
       new URL('chardet-5.2.0-py3-none-any.whl', root).href,
       new URL('python_docx-1.1.2-py3-none-any.whl', root).href,
+      new URL('xlsxwriter-3.2.9-py3-none-any.whl', root).href,
+      new URL('python_pptx-1.0.2-py3-none-any.whl', root).href,
+      new URL('pypdf-6.12.0-py3-none-any.whl', root).href,
       new URL('reportlab-4.2.5-py3-none-any.whl', root).href,
     ]);
     const { code, inputs } = JSON.parse(args);

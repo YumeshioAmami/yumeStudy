@@ -146,7 +146,7 @@ class StudyRepositoryTest {
                 assertEquals("Analyze measurement data", repository.scripts(topicId).single().description)
                 assertEquals("Updated body", repository.notes(topicId).single().body)
                 assertTrue(repository.notes(topicId).single().favorite)
-                assertEquals("lesson.txt", repository.knowledgeFiles(topicId).single().name)
+                assertEquals(setOf("lesson.txt", "Read measurements.py"), repository.knowledgeFiles(topicId).map { it.name }.toSet())
                 assertEquals(attachmentBytes.toList(), WorkspaceAssetStore.file(context, attachmentId)?.readBytes()?.toList())
                 repository.deleteNote(noteId)
                 repository.deleteKnowledgeFile(attachmentId)

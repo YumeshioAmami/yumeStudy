@@ -188,7 +188,9 @@
         "deleted_at": "TEXT",
         "origin_device_id": "TEXT",
         "origin_product_id": "TEXT",
-        "asset_id": "TEXT"
+        "asset_id": "TEXT",
+        "folder": "TEXT",
+        "in_library": "INTEGER"
       }
     },
     {
@@ -205,6 +207,7 @@
         "description": "TEXT",
         "inputs": "TEXT",
         "code": "TEXT",
+        "folder": "TEXT",
         "updated_at": "TEXT",
         "deleted_at": "TEXT",
         "origin_device_id": "TEXT",
@@ -285,6 +288,19 @@
       "sql": [
         "ALTER TABLE files ADD COLUMN asset_id TEXT",
         "CREATE INDEX study_files_asset_id ON files (asset_id)"
+      ]
+    },
+    {
+      "version": 3,
+      "sql": [
+        "ALTER TABLE files ADD COLUMN folder TEXT",
+        "ALTER TABLE files ADD COLUMN in_library INTEGER"
+      ]
+    },
+    {
+      "version": 4,
+      "sql": [
+        "ALTER TABLE sandbox_scripts ADD COLUMN folder TEXT"
       ]
     }
   ],

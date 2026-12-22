@@ -4,6 +4,7 @@ import io
 import json
 import os
 import stat
+from zipfile import BadZipFile, ZipFile
 
 
 class Output(io.TextIOBase):
@@ -28,7 +29,7 @@ def run_script(code):
     output = "/study/output"
     if not stat.S_ISDIR(os.lstat(output).st_mode):
         raise ValueError("请选择沙盒内的输出路径。")
-    suffixes = {".docx", ".pdf", ".txt", ".md", ".csv", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".mp4"}
+    suffixes = {".docx", ".pdf", ".pptx", ".py", ".txt", ".md", ".csv", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".mp4"}
     limit = 32 * 1024 * 1024
     files = []
     for name in sorted(os.listdir(output)):
@@ -38,6 +39,15 @@ def run_script(code):
             continue
         if info.st_size > limit:
             raise ValueError("产物总大小超过 32 MiB。")
+        suffix = os.path.splitext(name)[1].lower()
+        if suffix in {".docx", ".pptx"}:
+            required = "ppt/presentation.xml" if suffix == ".pptx" else "word/document.xml"
+            try:
+                with ZipFile(path) as document:
+                    if required not in document.namelist():
+                        raise BadZipFile()
+            except BadZipFile as error:
+                raise ValueError(f"「{name}」不是有效的 {suffix[1:].upper()} 文件。") from error
         limit -= info.st_size
         with open(path, "rb") as source:
             files.append({"name": name, "data": base64.b64encode(source.read()).decode("ascii")})

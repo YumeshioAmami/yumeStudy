@@ -229,10 +229,6 @@ button[aria-pressed="true"] { background: var(--pick); color: var(--accent); }
 .panel-head { justify-content: space-between; margin-bottom: 10px; }
 .actions { flex-wrap: wrap; }
 .file-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); padding: 7px 0; }
-.sandbox-folder { border-bottom: 1px solid var(--line); padding: 7px 0; }
-.sandbox-folder summary { cursor: pointer; overflow-wrap: anywhere; }
-.sandbox-script { padding: 7px 0 0 14px; overflow-wrap: anywhere; }
-.sandbox-script pre { overflow: auto; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
 .check { display: block; margin: 6px 0; }
 .check input { margin-right: 8px; }
 .editor, .modal { display: grid; gap: 10px; }

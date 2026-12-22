@@ -115,7 +115,7 @@ def definitions():
     ]
 
 
-def current_context(tx, topic, query, related, learning_references=()):
+def current_context(tx, topic, query, related, learning_references=(), catalog=()):
     topic_id = topic["id"]
     graph_data = graph.get_graph(tx, topic_id)
     routes = db.rows(tx, db.routes, db.routes.c.topic_id == topic_id)
@@ -135,7 +135,7 @@ def current_context(tx, topic, query, related, learning_references=()):
     context = {
         "当前图谱": graph_data, "学习路线": routes,
         "上次学习节点": topic["last_studied_node_id"],
-        "相关资料": related,
+        "相关资料": related, "知识库文件": catalog,
         "召回的记忆": [memory["content"] for memory in recalled],
     }
     if learning_references:

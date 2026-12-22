@@ -22,6 +22,18 @@ wheels.push({
   url: 'https://files.pythonhosted.org/packages/3e/3d/330d9efbdb816d3f60bf2ad92f05e1708e4a1b9abe80461ac3444c83f749/python_docx-1.1.2-py3-none-any.whl',
   sha256: '08c20d6058916fb19853fcf080f7f42b6270d89eac9fa5f8c15f691c0017fabe',
 }, {
+  file_name: 'xlsxwriter-3.2.9-py3-none-any.whl',
+  url: 'https://files.pythonhosted.org/packages/3a/0c/3662f4a66880196a590b202f0db82d919dd2f89e99a27fadef91c4a33d41/xlsxwriter-3.2.9-py3-none-any.whl',
+  sha256: '9a5db42bc5dff014806c58a20b9eae7322a134abb6fce3c92c181bfb275ec5b3',
+}, {
+  file_name: 'python_pptx-1.0.2-py3-none-any.whl',
+  url: 'https://files.pythonhosted.org/packages/d9/4f/00be2196329ebbff56ce564aa94efb0fbc828d00de250b1980de1a34ab49/python_pptx-1.0.2-py3-none-any.whl',
+  sha256: '160838e0b8565a8b1f67947675886e9fea18aa5e795db7ae531606d68e785cba',
+}, {
+  file_name: 'pypdf-6.12.0-py3-none-any.whl',
+  url: 'https://files.pythonhosted.org/packages/f4/fa/3597fb3fb28f40bf8291fdddbc4dcd51ce52fccaf1cbfca10ee9db09c69a/pypdf-6.12.0-py3-none-any.whl',
+  sha256: 'a8e104ab950e655d0bcf5fa5e71317c06474bc707987335da44a210f73a8883b',
+}, {
   file_name: 'reportlab-4.2.5-py3-none-any.whl',
   url: 'https://files.pythonhosted.org/packages/73/12/6444906db1bc65d3a8118afb089d53c7eeca0726164f51eb3599de1d0665/reportlab-4.2.5-py3-none-any.whl',
   sha256: 'eb2745525a982d9880babb991619e97ac3f661fae30571b7d50387026ca765ee',

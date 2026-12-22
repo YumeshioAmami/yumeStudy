@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from fastapi import HTTPException
 from sqlalchemy import JSON, Column, ForeignKey, ForeignKeyConstraint, MetaData, Table, create_engine, event, select
-from sqlalchemy import Boolean, Float, Integer, String, Text, inspect
+from sqlalchemy import Boolean, Float, Integer, String, Text, inspect, or_
 
 metadata = MetaData()
 DEFAULT_CONVERSATION_TITLE = "新对话"
@@ -75,12 +75,13 @@ files = Table(
     ref("conversation_id", "conversations.id", nullable=True),
     ref("message_id", "messages.id", nullable=True),
     field("name"), field("mime_type"), field("storage_path"),
+    Column("folder", Text, nullable=True), Column("in_library", Boolean, nullable=True),
 )
 sandbox_scripts = Table(
     "sandbox_scripts", metadata, key(),
     Column("topic_id", String, ForeignKey("topics.id", ondelete="CASCADE"), nullable=False, index=True),
     field("name"), field("description", Text), field("inputs", Text),
-    field("code", Text), field("updated_at"),
+    field("code", Text), field("updated_at"), Column("folder", Text, nullable=True),
 )
 memories = Table(
     "memories", metadata, key(), ref("partner_id", "partners.id"),
@@ -128,6 +129,13 @@ class Store:
         metadata.create_all(self.engine)
         columns = {column["name"] for column in inspect(self.engine).get_columns("graph_nodes")}
         with self.engine.begin() as connection:
+            file_columns = {column["name"] for column in inspect(connection).get_columns("files")}
+            if "folder" not in file_columns:
+                connection.exec_driver_sql("ALTER TABLE files ADD COLUMN folder TEXT")
+            if "in_library" not in file_columns:
+                connection.exec_driver_sql("ALTER TABLE files ADD COLUMN in_library BOOLEAN")
+            if "folder" not in {column["name"] for column in inspect(connection).get_columns("sandbox_scripts")}:
+                connection.exec_driver_sql("ALTER TABLE sandbox_scripts ADD COLUMN folder TEXT")
             partner_columns = {column["name"] for column in inspect(connection).get_columns("partners")}
             if "avatar_url" not in partner_columns:
                 connection.exec_driver_sql("ALTER TABLE partners ADD COLUMN avatar_url TEXT")
@@ -186,6 +194,17 @@ def change(connection, table, identifier, **values):
 
 def file_info(file):
     return {name: file[name] for name in ("id", "name", "mime_type")}
+
+
+FOLDER_MIME = "application/x-yumestudy-folder"
+SCRIPT_MIME = "text/x-python"
+
+
+def library_records(connection, topic_id):
+    return rows(connection, files, files.c.topic_id == topic_id, or_(
+        files.c.in_library.is_(True),
+        files.c.in_library.is_(None) & files.c.conversation_id.is_(None),
+    ))
 
 
 def with_attachments(connection, message):
