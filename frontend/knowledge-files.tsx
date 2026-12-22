@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { api, base, upload } from './api';
+import { api, upload } from './api';
 import type { LibraryFile } from './api';
+import { PreviewAction } from './preview-action';
 
 const folderMime = 'application/x-yumestudy-folder';
 const folderPath = (file: LibraryFile) => [file.folder, file.name].filter(Boolean).join('/');
@@ -57,7 +58,7 @@ export function KnowledgeFiles({ topicId, files, refresh, report }: {
     {visible.map(file => <div className="file-row" key={file.id}>
       {file.mime_type === folderMime
         ? <button onClick={() => setFolder(folderPath(file))}>📁 {file.name}</button>
-        : <a href={base + '/files/' + file.id + '/content'} download={file.name} title={file.description}>{file.name}</a>}
+        : <PreviewAction file={file} />}
       <div className="actions">
         {file.mime_type !== folderMime && folders.length > 0 &&
           <select aria-label={`移动 ${file.name}`} value="" disabled={busy} onChange={event => {

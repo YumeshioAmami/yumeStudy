@@ -11,6 +11,7 @@ import { api, base, send, upload } from './api';
 import type { Attachment, Conversation, Graph, InlineArtifact, LibraryFile, Message, Note, Partner, Route, Topic } from './api';
 import { GraphView, NotesView } from './views';
 import { KnowledgeFiles } from './knowledge-files';
+import { PreviewAction } from './preview-action';
 import { SyncView } from './sync';
 import { TopicSettings } from './tool-packs';
 import { Animation } from './animation';
@@ -52,7 +53,7 @@ function PartnerAvatar({ partner, className = '' }: { partner: Pick<Partner, 'na
 }
 
 function FileLink({ file }: { file: Attachment }) {
-  return <a href={fileUrl(file)} download={file.name}>{file.name}</a>;
+  return <PreviewAction file={file} />;
 }
 
 const ChatFigures = createContext({

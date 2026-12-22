@@ -21,6 +21,15 @@ val bundlePhysics by tasks.registering(BundlePhysics::class) {
     }
 }
 
+val bundlePreview by tasks.registering(BundlePhysics::class) {
+    workingDir(repo.asFile)
+    inputs.files(listOf("file-preview.ts", "preview-page.ts").map { repo.file("frontend/$it") })
+    inputs.files(repo.file("scripts/build-mobile-preview.mjs"), repo.file("package-lock.json"))
+    assetsDirectory.set(layout.buildDirectory.dir("generated/previewAssets"))
+    doFirst {
+        commandLine("node", "scripts/build-mobile-preview.mjs", assetsDirectory.get().dir("preview").asFile.absolutePath)
+    }
+}
 val bundlePhysicsRuntime by tasks.registering(BundlePhysics::class) {
     workingDir(repo.asFile)
     inputs.files(fileTree(repo.dir("backend")) {
@@ -71,6 +80,7 @@ android {
 
 androidComponents.onVariants { variant ->
     variant.sources.assets?.addGeneratedSourceDirectory(bundlePhysics, BundlePhysics::assetsDirectory)
+    variant.sources.assets?.addGeneratedSourceDirectory(bundlePreview, BundlePhysics::assetsDirectory)
     variant.sources.assets?.addGeneratedSourceDirectory(bundlePhysicsRuntime, BundlePhysics::assetsDirectory)
 }
 

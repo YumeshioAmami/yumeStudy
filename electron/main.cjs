@@ -141,6 +141,26 @@ async function openWindow() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  ipcMain.on('study-window:preview', (event, file) => {
+    if (!workbenchUrl || event.sender !== window?.webContents ||
+        event.senderFrame !== event.sender.mainFrame ||
+        !event.senderFrame.url.startsWith(workbenchUrl + '/') ||
+        typeof file?.id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(file.id)) return;
+    const preview = new BrowserWindow({
+      width: 1050, height: 800, minWidth: 480, minHeight: 400,
+      title: '文件预览 - yumeStudy', backgroundColor: '#f5f4ef',
+      webPreferences: { session: session.fromPartition('workbench'), contextIsolation: true,
+        sandbox: true, nodeIntegration: false },
+    });
+    preview.removeMenu();
+    preview.webContents.on('will-navigate', e => e.preventDefault());
+    preview.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    const url = new URL('/preview.html', workbenchUrl);
+    url.searchParams.set('id', file.id);
+    url.searchParams.set('name', String(file.name || '文件'));
+    url.searchParams.set('mime', String(file.mime || ''));
+    void preview.loadURL(url.toString());
+  });
   ipcMain.on('study-window:set-zoom', (event, percent) => {
     if (!workbenchUrl || event.sender !== window?.webContents ||
         event.senderFrame !== event.sender.mainFrame ||

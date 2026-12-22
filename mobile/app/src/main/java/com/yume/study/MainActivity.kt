@@ -637,15 +637,16 @@ private fun KnowledgeFilesView(topic: Topic, repository: StudyRepository, revisi
                 save.launch(entry.name)
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = {
-                    if (directory) folder = entry.path else export()
-                }, modifier = Modifier.weight(1f)) {
-                    if (directory) Icon(Icons.Outlined.FolderOpen, null, Modifier.padding(end = 8.dp))
-                    Text(entry.name, modifier = Modifier.weight(1f))
+                Box(Modifier.weight(1f)) {
+                    if (directory) TextButton(onClick = { folder = entry.path }) {
+                        Icon(Icons.Outlined.FolderOpen, null, Modifier.padding(end = 8.dp))
+                        Text(entry.name)
+                    } else PreviewFileButton(entry.name, entry.mimeType) { repository.knowledgeFileBytes(entry) }
                 }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "文件操作") }
                     DropdownMenu(menu, { menu = false }) {
+                        if (!directory) DropdownMenuItem(text = { Text("保存") }, onClick = { menu = false; export() })
                         entry.script?.let { script ->
                             DropdownMenuItem(text = { Text("查看脚本") }, onClick = { menu = false; viewingScript = script })
                         }

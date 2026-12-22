@@ -86,6 +86,7 @@ internal fun SaveAttachment(attachment: MessageAttachment, repository: StudyRepo
             }
         }
     }
+    PreviewFileButton(attachment.name, attachment.mimeType) { repository.attachmentFile(attachment)?.readBytes() }
     TextButton(onClick = {
         if (repository.attachmentFile(attachment) == null) status = "附件尚未同步到本机。"
         else save.launch(attachment.name)
