@@ -35,7 +35,7 @@ type FormKind = '伙伴' | '主题' | '对话' | '对话标题' | '模型';
 type Model = { url: string; model: string; has_key: boolean };
 type Pins = { topics: string[]; conversations: string[] };
 const toolLabels: Partial<Record<string, string>> = {
-  manage_sandbox_scripts: '脚本管理', run_code: '代码沙盒', manage_learning_materials: '学习参考管理',
+  manage_sandbox_scripts: '脚本管理', run_code: '代码沙盒', manage_learning_materials: '主题教学记忆', remember: '伙伴记忆',
   simulate_particle_motion: '质点运动与追及',
   rename_conversation: '更新对话标题',
   manage_notes: '笔记管理',

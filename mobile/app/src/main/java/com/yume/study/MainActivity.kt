@@ -176,9 +176,9 @@ private fun StudyApp(repository: StudyRepository, replies: ReplyTasks) {
                             })
                         }
                     }
-                    if (page == Page.Workspace && topic?.packs?.isNotEmpty() == true) {
+                    if (page == Page.Workspace && topic != null) {
                         IconButton(onClick = { dialog = "topicMaterials" }) {
-                            Icon(Icons.Outlined.AccountTree, "工具包学习材料")
+                            Icon(Icons.Outlined.AccountTree, "学习配置与流程")
                         }
                     }
                     IconButton(onClick = { dialog = "settings" }) { Icon(Icons.Outlined.Settings, "设置") }
@@ -214,6 +214,7 @@ private fun StudyApp(repository: StudyRepository, replies: ReplyTasks) {
                     { dialog = "ecosystem" }, { dialog = "about" }) { dialog = null }
                 "about" -> AboutDialog(updateStatus, checkingUpdate, { updateScope.launch { checkUpdate(true) } }) { dialog = "settings" }
                 "topicMaterials" -> topic?.let { TopicMaterialsDialog(it, repository) { dialog = null } }
+                "topicSettingsMaterials" -> editTopic?.let { TopicMaterialsDialog(it, repository) { dialog = "editTopic" } }
                 "model" -> ModelDialog(repository.modelConfiguration(), { configuration ->
                     repository.saveModelConfiguration(configuration)
                     dialog = "settings"
@@ -230,6 +231,7 @@ private fun StudyApp(repository: StudyRepository, replies: ReplyTasks) {
                 "newTopic", "editTopic" -> TopicDialog(
                     if (dialog == "newTopic") "新建主题" else "编辑主题", editTopic,
                     repository.toolPackNames(),
+                    if (editTopic == null) null else { { dialog = "topicSettingsMaterials" } },
                     { name, packs ->
                         partner?.let { repository.saveTopic(it.id, editTopic?.id, name, packs.toSet()) }
                         refresh()
@@ -699,27 +701,27 @@ private fun KnowledgeFilesView(topic: Topic, repository: StudyRepository, revisi
 
 @Composable
 private fun TopicMaterialsDialog(topic: Topic, repository: StudyRepository, dismiss: () -> Unit) {
-    var materials by remember(topic.id) { mutableStateOf(repository.packMaterials(topic.id)) }
-    var selected by remember { mutableStateOf<PackMaterial?>(null) }
+    var materials by remember(topic.id) { mutableStateOf(repository.learningMaterials(topic.id)) }
+    var selected by remember { mutableStateOf<LearningMaterial?>(null) }
     var creating by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
     val material = selected
     if (creating || material != null) {
-        PackMaterialDialog(topic.packs, material, material?.kind ?: "configuration", repository.toolPackNames(),
-            save = { packId, kind, title, content ->
-                repository.savePackMaterial(topic.id, material, packId, kind, title, content)
-                materials = repository.packMaterials(topic.id)
-                selected = null
-                creating = false
-            }, dismiss = { selected = null; creating = false })
+        LearningMaterialDialog(material, error,
+            save = { kind, title, content ->
+                runCatching { repository.saveLearningMaterial(topic.id, material, kind, title, content) }
+                    .onSuccess { materials = repository.learningMaterials(topic.id); selected = null; creating = false }
+                    .onFailure { error = it.message ?: "保存失败" }
+            }, dismiss = { selected = null; creating = false; error = "" })
     } else {
-        AlertDialog(onDismissRequest = dismiss, title = { Text("工具包学习材料") }, text = {
+        AlertDialog(onDismissRequest = dismiss, title = { Text("学习配置与流程") }, text = {
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
                 materials.forEach { item ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { selected = item }, modifier = Modifier.weight(1f)) { Text(item.title) }
+                        TextButton(onClick = { selected = item }, modifier = Modifier.weight(1f)) { Text((if (item.kind == "configuration") "配置 · " else "流程 · ") + item.title) }
                         IconButton(onClick = {
-                            repository.deletePackMaterial(item.id)
-                            materials = repository.packMaterials(topic.id)
+                            repository.deleteLearningMaterial(topic.id, item.id)
+                            materials = repository.learningMaterials(topic.id)
                         }) { Icon(Icons.Outlined.DeleteOutline, "移除学习材料") }
                     }
                 }
@@ -749,24 +751,18 @@ private fun ScriptDialog(script: SandboxScript?, save: (String, String, String, 
 }
 
 @Composable
-private fun PackMaterialDialog(packs: Set<String>, material: PackMaterial?, initialKind: String,
-                              packNames: Map<String, String>,
-                              save: (String, String, String, kotlinx.serialization.json.JsonObject) -> Unit,
-                              dismiss: () -> Unit) {
-    var packId by remember(material) { mutableStateOf(material?.packId ?: packs.first()) }
-    var kind by remember(material) { mutableStateOf(material?.kind ?: initialKind) }
+private fun LearningMaterialDialog(material: LearningMaterial?, error: String,
+                                   save: (String, String, kotlinx.serialization.json.JsonObject) -> Unit,
+                                   dismiss: () -> Unit) {
+    var kind by remember(material) { mutableStateOf(material?.kind ?: "configuration") }
     var title by remember(material) { mutableStateOf(material?.title.orEmpty()) }
     var guidance by remember(material) { mutableStateOf(material?.content?.get("guidance")?.jsonPrimitive?.contentOrNull.orEmpty()) }
     var appliesTo by remember(material) { mutableStateOf(material?.content?.get("applies_to")?.jsonPrimitive?.contentOrNull.orEmpty()) }
     var steps by remember(material) { mutableStateOf(material?.content?.get("steps")?.jsonArray?.joinToString("\n") { it.jsonPrimitive.content }.orEmpty()) }
     var keywords by remember(material) { mutableStateOf(material?.content?.get("keywords")?.jsonArray?.joinToString("\n") { it.jsonPrimitive.content }.orEmpty()) }
-    AlertDialog(onDismissRequest = dismiss, title = { Text(if (material == null) "新增工具包学习材料" else "编辑工具包学习材料") }, text = {
+    AlertDialog(onDismissRequest = dismiss, title = { Text(if (material == null) "新增教学记忆" else "编辑教学记忆") }, text = {
         Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
-            Text("所属工具包", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-            packs.forEach { id -> Row(Modifier.fillMaxWidth().clickable { packId = id }, verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(packId == id, { packId = id })
-                Text(packNames[id] ?: id)
-            } }
+            if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
             if (material == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(kind == "configuration", { kind = "configuration" }, label = { Text("学习配置") })
                 FilterChip(kind == "workflow", { kind = "workflow" }, label = { Text("学习流程") })
@@ -789,7 +785,7 @@ private fun PackMaterialDialog(packs: Set<String>, material: PackMaterial?, init
             put("keywords", kotlinx.serialization.json.buildJsonArray { keywords.lines().map(String::trim).filter(String::isNotEmpty).forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } })
             material?.content?.get("tool_ids")?.let { put("tool_ids", it) }
         }
-        save(packId, kind, title.trim(), content)
+        save(kind, title.trim(), content)
     }) { Text("保存") } }, dismissButton = { TextButton(onClick = dismiss) { Text("取消") } })
 }
 
@@ -952,7 +948,7 @@ private fun PartnerDialog(title: String, partner: Partner?,
 }
 
 @Composable
-private fun TopicDialog(title: String, topic: Topic?, available: Map<String, String>,
+private fun TopicDialog(title: String, topic: Topic?, available: Map<String, String>, openMaterials: (() -> Unit)?,
                         save: (String, List<String>) -> Unit, dismiss: () -> Unit) {
     var name by remember(topic) { mutableStateOf(topic?.name.orEmpty()) }
     val packs = remember(topic) { mutableStateListOf<String>().apply { addAll(topic?.packs.orEmpty()) } }
@@ -963,6 +959,7 @@ private fun TopicDialog(title: String, topic: Topic?, available: Map<String, Str
             available.forEach { (pack, label) -> Row(Modifier.fillMaxWidth().clickable { if (pack in packs) packs.remove(pack) else packs.add(pack) }, verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(pack in packs, { checked -> if (checked) packs.add(pack) else packs.remove(pack) }); Text(label, fontSize = 14.sp)
             } }
+            if (openMaterials != null) TextButton(onClick = openMaterials) { Text("学习配置与流程") }
         }
     }, confirmButton = { TextButton(onClick = { if (name.isNotBlank()) save(name.trim(), packs.toList()) }) { Text("保存") } }, dismissButton = { TextButton(onClick = dismiss) { Text("取消") } })
 }

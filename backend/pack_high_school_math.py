@@ -190,31 +190,4 @@ PACK = {
             "random_sample": stats.random_sample,
         }),
     },
-    "materials": [
-        ("configuration", "数学读数与适用条件", {
-            "guidance": "先明确原式定义域、参数条件和绘图区间。说明数值读数与精确值的关系。",
-        }),
-        ("workflow", "用函数图像核对方程", {
-            "applies_to": "二次函数、图像变换、顶点、零点和点值",
-            "keywords": ["二次函数", "抛物线", "零点", "顶点", "函数图像"],
-            "steps": ["将二次函数写成标准式并明确绘图区间。", "绘制图像并读出目标点。",
-                      "把零点或查询点代回原式，解释改变参数后的结果。"],
-            "tool_ids": [FUNCTION_TOOL],
-        }),
-        ("workflow", "用坐标验证几何关系", {
-            "applies_to": "向量和解析几何",
-            "keywords": ["垂足", "焦点", "相切", "夹角", "离心率"],
-            "steps": ["选取坐标系，写出几何约束。", "用工具核查坐标与量值。", "代回原约束，解释多解或退化情形。"],
-            "tool_ids": ["math_trigonometry", "math_vectors_complex", "math_conics", "math_spatial"],
-        }),
-        ("workflow", "用样本建立模型", {
-            "applies_to": "统计建模、数学探究、模拟抽样、样本拟合和独立性检验",
-            "keywords": ["建模", "探究", "选题", "开题", "结题", "拟合", "回归", "残差", "样本", "独立性检验"],
-            "steps": ["选题：用可测量的量表述实际问题，确定要解释或预测的目标。",
-                      "开题：声明数据来源、模型假设、研究计划与检验方法。",
-                      "研究：记录样本、计算参数并出图，比较残差或独立检验结果，修订模型。",
-                      "结题：记录证据、预测、适用范围及改进方案，整理报告并交流。"],
-            "tool_ids": [FUNCTION_TOOL, "math_probability", "math_distributions", "math_statistics"],
-        }),
-    ],
 }

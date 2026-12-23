@@ -38,7 +38,7 @@ def invalid(tool, model, **params):
 
 assert pack["name"] == "考研数学包"
 assert pack["tools"].keys().isdisjoint(PACKS["high_school_math"]["tools"])
-assert all(set(content.get("tool_ids", ())) <= pack["tools"].keys() for _, _, content in pack["materials"])
+assert "materials" not in pack
 
 check("limits", "limit", "极限 = 1/6", expression_text="(x-sin(x))/x^3")
 check("limits", "limit", "双侧极限不存在", expression_text="abs(x)/x")

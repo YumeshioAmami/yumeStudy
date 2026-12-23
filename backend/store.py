@@ -4,7 +4,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import JSON, Column, ForeignKey, ForeignKeyConstraint, MetaData, Table, create_engine, event, select
+from sqlalchemy import JSON, Column, ForeignKey, MetaData, Table, create_engine, event, select
 from sqlalchemy import Boolean, Float, Integer, String, Text, inspect, or_
 
 metadata = MetaData()
@@ -59,11 +59,10 @@ topic_tool_packs = Table(
     Column("topic_id", String, ForeignKey("topics.id", ondelete="CASCADE"), primary_key=True),
     key("pack_id"), field("enabled", Boolean),
 )
-topic_pack_materials = Table(
-    "topic_pack_materials", metadata, key(), field("topic_id"), field("pack_id"),
+topic_learning_materials = Table(
+    "topic_learning_materials", metadata, key(),
+    Column("topic_id", String, ForeignKey("topics.id", ondelete="CASCADE"), nullable=False, index=True),
     field("kind"), field("title"), field("content", JSON), field("updated_at"),
-    ForeignKeyConstraint(["topic_id", "pack_id"], ["topic_tool_packs.topic_id", "topic_tool_packs.pack_id"],
-                         ondelete="CASCADE"),
 )
 notes = Table(
     "notes", metadata, key(), ref("topic_id", "topics.id"),
@@ -129,6 +128,16 @@ class Store:
         metadata.create_all(self.engine)
         columns = {column["name"] for column in inspect(self.engine).get_columns("graph_nodes")}
         with self.engine.begin() as connection:
+            if inspect(connection).has_table("topic_pack_materials"):
+                connection.exec_driver_sql("BEGIN IMMEDIATE")
+                connection.exec_driver_sql("""
+                    INSERT OR IGNORE INTO topic_learning_materials (id, topic_id, kind, title, content, updated_at)
+                    SELECT id, topic_id, kind, title, content, updated_at FROM topic_pack_materials
+                    WHERE topic_id IN (SELECT id FROM topics)
+                """)
+                connection.exec_driver_sql("DROP TABLE topic_pack_materials")
+                connection.execute(workspace_sync_state.delete().where(
+                    workspace_sync_state.c.entity == "topic_pack_materials"))
             file_columns = {column["name"] for column in inspect(connection).get_columns("files")}
             if "folder" not in file_columns:
                 connection.exec_driver_sql("ALTER TABLE files ADD COLUMN folder TEXT")

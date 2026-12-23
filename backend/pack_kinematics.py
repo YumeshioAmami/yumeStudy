@@ -220,5 +220,4 @@ PACK = {
                   "取地面坐标时传 ground_y，竖直向上为正。需要指定时刻的结果时传 query_times_s。"
                   "物体独立运动，交会不会改变速度。将返回的 inline_markdown 放在讲解用到动画的位置。", simulate),
     },
-    "materials": [],
 }

@@ -17,7 +17,8 @@ def system_prompt(partner, topic, context=""):
     template = document.read_text(encoding="utf-8").split("```text\n", 1)[1].split("```", 1)[0]
     for name in ("name", "personality", "tone", "speaking_style"):
         template = template.replace("{" + name + "}", partner[name])
-    return f"{template}\n当前学习主题 {topic['title']}\n{context}"
+    memory = (root / "modules" / "teaching-memory.txt").read_text(encoding="utf-8")
+    return f"{template}\n{memory}\n当前学习主题 {topic['title']}\n{context}"
 
 
 async def model_events(history, tools=None):

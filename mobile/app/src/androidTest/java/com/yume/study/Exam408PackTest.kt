@@ -138,7 +138,7 @@ class Exam408PackTest {
                 repository.saveTopic(partner.id, null, "408 试用", setOf(pack))
                 val topic = repository.partners().single().topics.single()
                 val conversation = topic.selectedConversation!!.id
-                assertEquals(5, repository.packMaterials(topic.id).size)
+                assertTrue(repository.learningMaterials(topic.id).isEmpty())
                 for ((question, case) in cases) {
                     repository.appendMessage(conversation, question)
                     val reply = repository.generateAssistant(conversation)

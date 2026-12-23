@@ -146,7 +146,7 @@ class MathPackTest {
                 repository.saveTopic(partner.id, null, "数学一", setOf(EXAM_MATH_PACK))
                 val topic = repository.partners().single().topics.single()
                 val conversation = topic.selectedConversation!!.id
-                assertEquals(4, repository.packMaterials(topic.id).size)
+                assertTrue(repository.learningMaterials(topic.id).isEmpty())
                 for ((question, case) in cases) {
                     repository.appendMessage(conversation, question)
                     val reply = repository.generateAssistant(conversation)
@@ -320,9 +320,10 @@ class MathPackTest {
                 repository.saveTopic(partner.id, null, "函数", setOf(MATH_PACK))
                 val topic = repository.partners().single().topics.single()
                 conversationId = topic.selectedConversation!!.id
-                val materials = repository.packMaterials(topic.id)
-                assertEquals(setOf("数学读数与适用条件", "用函数图像核对方程", "用坐标验证几何关系", "用样本建立模型"),
-                    materials.map { it.title }.toSet())
+                repository.saveLearningMaterial(topic.id, null, "configuration", "数学读数与适用条件", buildJsonObject {
+                    put("guidance", "明确绘图区间和定义域。")
+                })
+                val materials = repository.learningMaterials(topic.id)
                 for ((prompt, values) in listOf("画二次函数" to listOf(-4.0, -1.0, 3.0, -3.0),
                     "改参后重新画" to listOf(-1.0, 0.0, 2.0, 0.0))) {
                     repository.appendMessage(conversationId, prompt)
@@ -343,7 +344,7 @@ class MathPackTest {
                 assertTrue(repository.generateAssistant(conversationId).attachments.isEmpty())
                 assertFalse("math_function_plot" in offered.remove())
                 repository.saveTopic(partner.id, topic.id, topic.name, setOf(MATH_PACK))
-                assertEquals(materials.toSet(), repository.packMaterials(topic.id).toSet())
+                assertEquals(materials.toSet(), repository.learningMaterials(topic.id).toSet())
             }
             StudyRepository(context).use { reopened ->
                 val results = reopened.messages(conversationId).flatMap { it.attachments }

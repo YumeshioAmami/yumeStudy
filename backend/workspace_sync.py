@@ -10,7 +10,7 @@ from . import store as db
 MODULE = "study_workspace"
 TABLES = (
     db.partners, db.topics, db.conversations, db.messages, db.files, db.graphs, db.nodes,
-    db.edges, db.routes, db.notes, db.sandbox_scripts, db.topic_tool_packs, db.topic_pack_materials,
+    db.edges, db.routes, db.notes, db.sandbox_scripts, db.topic_tool_packs, db.topic_learning_materials,
 )
 SYNC_LOCK = Lock()
 

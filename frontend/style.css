@@ -260,6 +260,9 @@ button[aria-pressed="true"] { background: var(--pick); color: var(--accent); }
 .pack-materials summary { cursor: pointer; }
 .pack-material { margin: 7px 0 0 12px; }
 .pack-material p { white-space: pre-wrap; }
+.pack-materials fieldset { display: grid; gap: 8px; margin: 8px 0 0; border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+.pack-materials fieldset textarea { width: 100%; min-height: 64px; resize: vertical; }
+.pack-materials button { margin: 4px 4px 4px 0; }
 @media (max-width: 620px) {
   .layout { grid-template-columns: 132px minmax(0, 1fr); }
   .tabs { gap: 8px; padding-inline: 9px; }

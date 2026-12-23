@@ -56,7 +56,7 @@ class ModelClientTest {
                         ByteArray(contentLength).apply(stream::readFully).toString(Charsets.UTF_8)
                     })
                     val responseText = if (index == 0) {
-                        """{"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"manage_sandbox_scripts","arguments":"{\"action\":\"create\",\"name\":\"Velocity summary\",\"description\":\"Summarize motion data\",\"inputs\":\"CSV files\",\"code\":\"print('ready')\"}"}},{"id":"call_2","type":"function","function":{"name":"manage_learning_materials","arguments":"{\"action\":\"create\",\"pack_id\":\"high_school_physics\",\"kind\":\"configuration\",\"title\":\"Mechanics guide\",\"content\":{\"guidance\":\"Use SI units and explain assumptions.\"}}"}},{"id":"call_3","type":"function","function":{"name":"rename_conversation","arguments":"{\"title\":\"运动分析\"}"}}]}}]}"""
+                        """{"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"manage_sandbox_scripts","arguments":"{\"action\":\"create\",\"name\":\"Velocity summary\",\"description\":\"Summarize motion data\",\"inputs\":\"CSV files\",\"code\":\"print('ready')\"}"}},{"id":"call_2","type":"function","function":{"name":"manage_learning_materials","arguments":"{\"action\":\"upsert\",\"kind\":\"configuration\",\"title\":\"Mechanics guide\",\"content\":{\"guidance\":\"Use SI units and explain assumptions.\"}}"}},{"id":"call_3","type":"function","function":{"name":"rename_conversation","arguments":"{\"title\":\"运动分析\"}"}}]}}]}"""
                     } else """{"choices":[{"message":{"content":"Let's study motion."}}]}"""
                     val response = if (index == 0) {
                         val existing = Json.parseToJsonElement(responseText).jsonObject
@@ -132,21 +132,21 @@ class ModelClientTest {
                 val topic = repository.partners().single().topics.single()
                 val conversation = topic.selectedConversation!!
                 val pack = "high_school_physics"
-                repository.savePackMaterial(topic.id, null, pack, "workflow", "匀速运动流程", buildJsonObject {
+                repository.saveLearningMaterial(topic.id, null, "workflow", "匀速运动流程", buildJsonObject {
                     put("applies_to", "运动学")
                     put("steps", buildJsonArray { add(JsonPrimitive("画出位移图")) })
                     put("keywords", buildJsonArray { add(JsonPrimitive("匀速运动")) })
                 })
-                repository.savePackMaterial(topic.id, null, pack, "workflow", "光学流程", buildJsonObject {
+                repository.saveLearningMaterial(topic.id, null, "workflow", "光学流程", buildJsonObject {
                     put("applies_to", "折射")
                     put("steps", buildJsonArray { add(JsonPrimitive("标出法线")) })
                 })
-                repository.savePackMaterial(topic.id, null, pack, "configuration", "单位约定", buildJsonObject {
+                repository.saveLearningMaterial(topic.id, null, "configuration", "单位约定", buildJsonObject {
                     put("guidance", "使用国际单位制")
                 })
                 repository.saveTopic(partner.id, null, "Another topic", setOf(pack))
                 val otherTopic = repository.partners().single().topics.single { it.id != topic.id }
-                repository.savePackMaterial(otherTopic.id, null, pack, "configuration", "其他主题专用", buildJsonObject {
+                repository.saveLearningMaterial(otherTopic.id, null, "configuration", "其他主题专用", buildJsonObject {
                     put("guidance", "不要出现在当前对话")
                 })
                 repository.appendMessage(conversation.id, "讲讲匀速运动")
@@ -195,7 +195,7 @@ class ModelClientTest {
                 val prompt = system.getValue("content").jsonPrimitive.content
                 assertTrue("Title partner" in prompt && "单位约定" in prompt && "匀速运动流程" in prompt)
                 assertFalse("光学流程" in prompt || "其他主题专用" in prompt)
-                val unmatchedWorkflow = repository.packMaterials(topic.id).single { it.title == "光学流程" }
+                val unmatchedWorkflow = repository.learningMaterials(topic.id).single { it.title == "光学流程" }
                 assertTrue(unmatchedWorkflow.content.getValue("keywords").jsonArray.isEmpty())
                 assertTrue(unmatchedWorkflow.content.getValue("tool_ids").jsonArray.isEmpty())
                 val script = repository.scripts(topic.id)
@@ -203,7 +203,7 @@ class ModelClientTest {
                 assertEquals("运动分析", titled.title)
                 assertEquals(false, titled.titleIsManual)
                 assertEquals("Velocity summary", script.single().name)
-                assertTrue(repository.packMaterials(topic.id).any { it.title == "Mechanics guide" })
+                assertTrue(repository.learningMaterials(topic.id).any { it.title == "Mechanics guide" })
                 repository.renameConversation(conversation.id, "我的标题")
                 assertEquals(false, repository.renameConversation(conversation.id, "AI 改名", manual = false))
                 assertEquals("我的标题", repository.partners().single().topics.single { it.id == topic.id }.conversations.single().title)

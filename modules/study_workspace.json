@@ -233,7 +233,7 @@
       }
     },
     {
-      "name": "topic_pack_materials",
+      "name": "topic_learning_materials",
       "key": [
         "id"
       ],
@@ -242,10 +242,35 @@
       "columns": {
         "id": "TEXT",
         "topic_id": "TEXT",
-        "pack_id": "TEXT",
         "kind": "TEXT",
         "title": "TEXT",
         "content": "TEXT",
+        "updated_at": "TEXT",
+        "deleted_at": "TEXT",
+        "origin_device_id": "TEXT",
+        "origin_product_id": "TEXT"
+      }
+    },
+    {
+      "name": "memories",
+      "key": [
+        "id"
+      ],
+      "sync": false,
+      "assets": false,
+      "columns": {
+        "id": "TEXT",
+        "partner_id": "TEXT",
+        "kind": "TEXT",
+        "layer": "TEXT",
+        "content": "TEXT",
+        "context": "TEXT",
+        "importance": "REAL",
+        "confidence": "REAL",
+        "occurred_at": "TEXT",
+        "source_message_ids": "TEXT",
+        "last_recalled_at": "TEXT",
+        "expires_at": "TEXT",
         "updated_at": "TEXT",
         "deleted_at": "TEXT",
         "origin_device_id": "TEXT",
@@ -301,6 +326,17 @@
       "version": 4,
       "sql": [
         "ALTER TABLE sandbox_scripts ADD COLUMN folder TEXT"
+      ]
+    },
+    {
+      "version": 5,
+      "sql": [
+        "CREATE TABLE memories (id TEXT PRIMARY KEY, partner_id TEXT NOT NULL, kind TEXT NOT NULL, layer TEXT NOT NULL, content TEXT NOT NULL, context TEXT, importance REAL NOT NULL, confidence REAL NOT NULL, occurred_at TEXT, source_message_ids TEXT NOT NULL, last_recalled_at TEXT, expires_at TEXT, updated_at TEXT NOT NULL, deleted_at TEXT, origin_device_id TEXT NOT NULL, origin_product_id TEXT NOT NULL)",
+        "CREATE INDEX study_memories_partner_id ON memories (partner_id, deleted_at)",
+        "CREATE TABLE topic_learning_materials (id TEXT PRIMARY KEY, topic_id TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, content TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT, origin_device_id TEXT NOT NULL, origin_product_id TEXT NOT NULL)",
+        "CREATE INDEX study_topic_learning_materials_topic_id ON topic_learning_materials (topic_id, deleted_at)",
+        "INSERT INTO topic_learning_materials SELECT id, topic_id, kind, title, content, updated_at, deleted_at, origin_device_id, origin_product_id FROM topic_pack_materials",
+        "INSERT INTO sync_outbox (module_id, entity_type, entity_id, changed_at) SELECT 'study_workspace', 'topic_learning_materials', id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now') FROM topic_learning_materials"
       ]
     }
   ],

@@ -14,7 +14,6 @@ def catalog():
         {
             "id": pack_id,
             "name": pack["name"],
-            "materials": pack["materials"],
             "tools": [
                 {"type": "function", "function": {
                     "name": name, "description": description, "parameters": schema.model_json_schema(),

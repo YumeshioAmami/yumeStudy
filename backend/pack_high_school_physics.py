@@ -191,5 +191,4 @@ PACK = {
     "name":"高中物理",
     "description":"覆盖力学、光学、电磁学、热学、近代物理、技术应用和课标 21 项实验。支持图解、读数、拟合与参数扫描。",
     "tools":TOOLS,
-    "materials":pack_kinematics.PACK["materials"],
 }

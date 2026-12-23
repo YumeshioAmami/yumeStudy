@@ -139,7 +139,7 @@ def current_context(tx, topic, query, related, learning_references=(), catalog=(
         "召回的记忆": [memory["content"] for memory in recalled],
     }
     if learning_references:
-        context["工具包参考资料"] = learning_references
+        context["主题教学记忆"] = learning_references
     return json.dumps(context, ensure_ascii=False)
 
 

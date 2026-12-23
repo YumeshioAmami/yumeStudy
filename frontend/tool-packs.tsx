@@ -7,42 +7,100 @@ type ToolPack = { id: string; name: string; description: string; tools: { id: st
 type EnabledPacks = { pack_ids: string[] };
 type Material = { id: string; title: string } & (
   { kind: 'configuration'; content: { guidance: string } } |
-  { kind: 'workflow'; content: { applies_to: string; steps: string[]; tool_ids: string[] } }
+  { kind: 'workflow'; content: { applies_to: string; steps: string[]; keywords?: string[]; tool_ids?: string[] } }
 );
+type MaterialResult = { status: string; message?: string };
+const lines = (text: string) => text.split('\n').map(line => line.trim()).filter(Boolean);
 
-function PackMaterials({ path, pack }: { path: string; pack: ToolPack }) {
+function TopicMaterials({ topicId }: { topicId: string }) {
+  const path = '/topics/' + topicId + '/learning-materials';
   const [materials, setMaterials] = useState<Material[]>();
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [edit, setEdit] = useState<Material | 'new'>();
+  const [confirmDelete, setConfirmDelete] = useState<string>();
+  const [kind, setKind] = useState<Material['kind']>('configuration');
+  const [title, setTitle] = useState('');
+  const [guidance, setGuidance] = useState('');
+  const [scope, setScope] = useState('');
+  const [steps, setSteps] = useState('');
+  const [keywords, setKeywords] = useState('');
 
-  async function load() {
-    if (loading) return;
-    setLoading(true);
+  async function refresh(action?: object) {
+    if (busy) return;
+    setBusy(true);
     setError('');
     try {
-      setMaterials(await api<Material[]>(path + '/' + pack.id + '/materials'));
-    } catch (error) {
-      setError(error instanceof Error ? error.message : '读取学习参考失败');
+      if (action) {
+        const result = await api<MaterialResult>(path, 'POST', action);
+        if (result.status === 'needs_merge') throw new Error(result.message);
+        setEdit(undefined);
+        setConfirmDelete(undefined);
+      }
+      setMaterials(await api<Material[]>(path));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '读取或保存教学记忆失败');
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   }
 
-  return <details className="pack-materials" onToggle={event => { if (event.currentTarget.open) void load(); }}>
+  function start(item?: Material) {
+    setError('');
+    setConfirmDelete(undefined);
+    setEdit(item ?? 'new');
+    setKind(item?.kind ?? 'configuration');
+    setTitle(item?.title ?? '');
+    setGuidance(item?.kind === 'configuration' ? item.content.guidance : '');
+    setScope(item?.kind === 'workflow' ? item.content.applies_to : '');
+    setSteps(item?.kind === 'workflow' ? item.content.steps.join('\n') : '');
+    setKeywords(item?.kind === 'workflow' ? (item.content.keywords ?? []).join('\n') : '');
+  }
+
+  function save() {
+    if (!edit || !title.trim()) return;
+    const content = kind === 'configuration' ? { guidance: guidance.trim() } :
+      { applies_to: scope.trim(), steps: lines(steps), keywords: lines(keywords),
+        tool_ids: edit !== 'new' && edit.kind === 'workflow' ? edit.content.tool_ids ?? [] : [] };
+    void refresh({ action: 'upsert', ...(edit === 'new' ? {} : { material_id: edit.id }), kind, title: title.trim(), content });
+  }
+
+  return <details className="pack-materials" onToggle={event => { if (event.currentTarget.open) void refresh(); }}>
     <summary>学习配置与流程</summary>
-    {loading && <p className="secondary" role="status">正在加载…</p>}
+    <p className="secondary">本主题的教学记忆。可以在这里管理，也可以在对话里告诉 AI 以后怎么讲。</p>
+    {busy && <p className="secondary" role="status">正在处理…</p>}
     {error && <p role="alert">{error}</p>}
-    {materials?.length === 0 && <p className="secondary">本主题还没有这类参考资料。</p>}
+    {materials?.length === 0 && !edit && <p className="secondary">暂无教学记忆。</p>}
     {materials?.map(material => <details className="pack-material" key={material.id}>
       <summary>{material.kind === 'configuration' ? '学习配置' : '学习流程'} · {material.title}</summary>
       {material.kind === 'configuration' ? <p>{material.content.guidance}</p> : <>
         <p>{material.content.applies_to}</p>
         <ol>{material.content.steps.map((step, index) => <li key={index}>{step}</li>)}</ol>
-        {material.content.tool_ids.length > 0 && <p className="secondary">
-          建议工具　{material.content.tool_ids.map(id => pack.tools.find(tool => tool.id === id)?.name ?? id).join('、')}
-        </p>}
+        {!!material.content.keywords?.length && <p className="secondary">匹配词：{material.content.keywords.join('、')}</p>}
       </>}
+      <button type="button" disabled={busy} onClick={() => start(material)}>编辑</button>
+      {confirmDelete === material.id ? <>
+        <button type="button" disabled={busy} onClick={() => void refresh({ action: 'delete', material_id: material.id })}>确认删除</button>
+        <button type="button" disabled={busy} onClick={() => setConfirmDelete(undefined)}>取消</button>
+      </> : <button type="button" disabled={busy} onClick={() => setConfirmDelete(material.id)}>删除</button>}
     </details>)}
+    {!edit ? <button type="button" disabled={busy} onClick={() => start()}>新增教学记忆</button> :
+      <fieldset disabled={busy} onKeyDown={event => {
+        if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault();
+      }}>
+        <legend>{edit === 'new' ? '新增教学记忆' : '编辑教学记忆'}</legend>
+        {edit === 'new' && <label>类型<select value={kind} onChange={event => setKind(event.target.value as Material['kind'])}>
+          <option value="configuration">学习配置</option><option value="workflow">学习流程</option>
+        </select></label>}
+        <label>标题<input value={title} onChange={event => setTitle(event.target.value)} /></label>
+        {kind === 'configuration' ? <label>指导内容<textarea value={guidance} onChange={event => setGuidance(event.target.value)} /></label> : <>
+          <label>适用范围<input value={scope} onChange={event => setScope(event.target.value)} /></label>
+          <label>步骤（每行一项）<textarea value={steps} onChange={event => setSteps(event.target.value)} /></label>
+          <label>匹配词（每行一项）<textarea value={keywords} onChange={event => setKeywords(event.target.value)} /></label>
+        </>}
+        <button type="button" disabled={!title.trim() || (kind === 'configuration' ? !guidance.trim() : !scope.trim() || !lines(steps).length)} onClick={save}>保存教学记忆</button>
+        <button type="button" onClick={() => { setEdit(undefined); setError(''); }}>取消编辑</button>
+      </fieldset>}
   </details>;
 }
 
@@ -137,8 +195,8 @@ export function TopicSettings({ topic, close, onSave }: {
       {selectedPacks.length > 0 && <ul className="selected-packs">{selectedPacks.map(pack => <li key={pack.id}>
         <strong>{pack.name}</strong>
         <p className="secondary">{pack.tools.map(tool => tool.name).join('、')}</p>
-        {enabled.includes(pack.id) && <PackMaterials path={path} pack={pack} />}
       </li>)}</ul>}
+      <TopicMaterials topicId={topic.id} />
       {error && <p role="alert">{error}</p>}
       <div className="modal-actions">
         <button type="button" disabled={saving} onClick={close}>取消</button>
